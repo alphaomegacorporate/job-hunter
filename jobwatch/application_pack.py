@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 import config
 
-PACKS = config.BASE_DIR / "packs"
+PACKS = config.APP_HOME / "packs"
 
 
 def _slug(value: str) -> str:

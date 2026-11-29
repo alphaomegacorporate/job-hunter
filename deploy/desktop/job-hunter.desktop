@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Job Hunter
+Comment=Collect job offers and track applications locally
+Comment[fr]=Centraliser les offres et suivre ses candidatures
+Exec=job-hunter
+Icon=system-search
+Terminal=true
+Categories=Office;

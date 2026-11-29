@@ -29,3 +29,4 @@ packs/*
 *.pem
 *.key
 *.pdf
+/dist/

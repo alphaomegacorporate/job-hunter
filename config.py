@@ -2,13 +2,33 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
 
+def _desktop_home() -> Path:
+    home = Path.home()
+    if sys.platform == "win32":
+        location = os.getenv("LOCALAPPDATA")
+        return (Path(location) if location else home / "AppData" / "Local") / "JobHunter"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "Job Hunter"
+    location = os.getenv("XDG_DATA_HOME")
+    data_home = Path(location) if location else home / ".local" / "share"
+    if not data_home.is_absolute():
+        data_home = home / ".local" / "share"
+    return data_home / "job-hunter"
+
+
+_default_home = _desktop_home() if getattr(sys, "frozen", False) else BASE_DIR
+APP_HOME = (_default_home / Path(os.getenv("JOBHUNTER_HOME", ".")).expanduser()).resolve()
+DATA_DIR = APP_HOME / "data"
+
+
 def _load_dotenv() -> None:
-    path = BASE_DIR / ".env"
+    path = APP_HOME / ".env"
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -21,7 +41,7 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
-STATE_DIR = (BASE_DIR / os.getenv("JOBHUNTER_STATE_DIR", ".")).resolve()
+STATE_DIR = (APP_HOME / os.getenv("JOBHUNTER_STATE_DIR", ".")).resolve()
 
 ATS_SCAN_LIMIT = max(6, int(os.getenv("ATS_SCAN_LIMIT", "1000")))
 ATS_WORKERS = max(1, min(16, int(os.getenv("ATS_WORKERS", "8"))))
@@ -227,11 +247,11 @@ ADEM_TITLE_KEYWORDS = [
 # available without making network requests.
 LINKEDIN_GUEST_ENABLED = os.getenv("LINKEDIN_GUEST_ENABLED", "false").lower() in {"1", "true", "yes"}
 LINKEDIN_MAX_QUERIES = max(1, min(12, int(os.getenv("LINKEDIN_MAX_QUERIES", "4"))))
-LINKEDIN_ALERTS_DIR = BASE_DIR / "data" / "linkedin_alerts"
+LINKEDIN_ALERTS_DIR = DATA_DIR / "linkedin_alerts"
 LINKEDIN_SEARCH_TERMS = ["React Full Stack", "Next.js TypeScript", "Node.js Laravel", "AppSec Pentest"]
 LINKEDIN_SEARCH_LOCATIONS = ["Luxembourg", "France", "Belgium", "Switzerland", "Canada", "Europe", "Worldwide"]
 MAX_JOB_AGE_DAYS = max(0, int(os.getenv("MAX_JOB_AGE_DAYS", "30")))
 EXCLUDE_STALE_JOBS = os.getenv("EXCLUDE_STALE_JOBS", "true").lower() in {"1", "true", "yes"}
 REQUEST_JITTER_SECONDS = 0.6
 HTTP_CACHE_TTL_SECONDS = max(0, int(os.getenv("HTTP_CACHE_TTL_SECONDS", "300")))
-HTTP_CACHE_DIR = BASE_DIR / "data" / "http_cache"
+HTTP_CACHE_DIR = DATA_DIR / "http_cache"

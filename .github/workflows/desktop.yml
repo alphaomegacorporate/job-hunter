@@ -1,0 +1,63 @@
+name: Installateurs desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/desktop.yml"
+      - "deploy/desktop/**"
+      - "requirements.txt"
+      - "config.py"
+      - ".env.example"
+      - "jobwatch/**"
+      - "tests/**"
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: windows-x64, runner: windows-2025, pattern: "*-windows-x64-setup.exe"}
+          - {target: macos-arm64, runner: macos-15, pattern: "*-macos-arm64.dmg"}
+          - {target: macos-x64, runner: macos-15-intel, pattern: "*-macos-x64.dmg"}
+          - {target: linux-x64, runner: ubuntu-22.04, pattern: "*-linux-x64.deb"}
+          - {target: linux-arm64, runner: ubuntu-22.04-arm, pattern: "*-linux-arm64.deb"}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            deploy/desktop/requirements-build.txt
+      - run: python -m pip install -r requirements.txt -r deploy/desktop/requirements-build.txt
+      - run: python -m unittest discover -s tests -v
+      - if: runner.os == 'Windows'
+        run: choco install innosetup --version=6.7.1 --yes --no-progress
+      - run: python deploy/desktop/build.py
+      - name: Test de l'installateur et du tableau de bord
+        shell: bash
+        env:
+          INSTALLER_PATTERN: ${{ matrix.pattern }}
+        run: |
+          shopt -s nullglob
+          installers=(dist/desktop/$INSTALLER_PATTERN)
+          test "${#installers[@]}" -eq 1
+          python deploy/desktop/smoke.py "${installers[0]}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: job-hunter-${{ matrix.target }}
+          path: dist/desktop/
+          if-no-files-found: error
+          retention-days: 30

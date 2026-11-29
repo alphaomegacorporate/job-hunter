@@ -6,6 +6,7 @@ import csv
 import json
 import io
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -26,7 +27,7 @@ from .followups import add_business_days
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).with_name("static")
-REPORTS = ROOT / "rapports"
+REPORTS = config.APP_HOME / "rapports"
 MASTER = config.STATE_DIR / "opportunites_master.csv"
 APPLICATIONS = config.STATE_DIR / "applications.json"
 LEGACY = config.STATE_DIR / "opportunites_berlin.csv"
@@ -139,14 +140,24 @@ def save_applications(records: dict[str, dict[str, Any]]) -> None:
     temp.replace(APPLICATIONS)
 
 
+def _run_cli(*args: str, timeout: int) -> subprocess.CompletedProcess:
+    entry = ["--cli"] if getattr(sys, "frozen", False) else [str(ROOT / "job_hunter.py")]
+    return subprocess.run(
+        [sys.executable, *entry, *args],
+        cwd=config.APP_HOME,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        encoding="utf-8", errors="replace", capture_output=True, timeout=timeout,
+        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+    )
+
+
 def _start_collection(source: str | None = None) -> bool:
     if not RUN_LOCK.acquire(blocking=False): return False
     RUN_STATE.update(running=True, last_status="Collecte en cours", last_output="")
     def task() -> None:
         try:
-            command = [sys.executable, str(ROOT / "job_hunter.py")]
-            if source: command.extend(["--source", source])
-            proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=900)
+            args = ("--source", source) if source else ()
+            proc = _run_cli(*args, timeout=900)
             RUN_STATE.update(last_status="Terminé" if proc.returncode == 0 else "Terminé avec une erreur", last_output=(proc.stdout + "\n" + proc.stderr)[-12000:])
         except Exception as exc:
             RUN_STATE.update(last_status="Erreur de collecte", last_output=str(exc))
@@ -162,8 +173,7 @@ def _start_prospect_scan(country_code: str) -> bool:
     RUN_STATE.update(running=True, last_status="Scan de prospects en cours", last_output="")
     def task() -> None:
         try:
-            command = [sys.executable, str(ROOT / "job_hunter.py"), "--prospect-scan", "--prospect-country", country_code]
-            proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=600)
+            proc = _run_cli("--prospect-scan", "--prospect-country", country_code, timeout=600)
             RUN_STATE.update(last_status="Terminé" if proc.returncode == 0 else "Terminé avec une erreur", last_output=(proc.stdout + "\n" + proc.stderr)[-12000:])
         except Exception as exc:
             RUN_STATE.update(last_status="Erreur de prospection", last_output=str(exc))
@@ -252,7 +262,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif parsed.path == "/api/linkedin-searches":
             self._json({"searches": search_links(), "guest_enabled": config.LINKEDIN_GUEST_ENABLED})
         elif parsed.path.startswith("/packs/"):
-            candidate = (ROOT / unquote(parsed.path.removeprefix("/"))).resolve()
+            candidate = (PACKS / unquote(parsed.path.removeprefix("/packs/"))).resolve()
             allowed = {"pitch_et_lettre.md", "resume_cv_highlights.md", "fiche_entretien.md"}
             if not candidate.is_relative_to(PACKS.resolve()) or candidate.name not in allowed or not candidate.is_file():
                 self.send_error(404); return
@@ -441,19 +451,31 @@ class Handler(SimpleHTTPRequestHandler):
         self._json({"ok": True, "message": "Collecte démarrée."}, 202)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Interface web locale Job Hunter")
     parser.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (par défaut, accès local uniquement)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     url = f"http://{args.host}:{server.server_port}"
     LOG.info("Job Hunter prêt : %s", url)
     if not args.no_browser:
         import webbrowser
-        webbrowser.open(url)
+        bundled_linux = getattr(sys, "frozen", False) and sys.platform.startswith("linux")
+        if bundled_linux:
+            library_path = os.environ.pop("LD_LIBRARY_PATH", None)
+            if "LD_LIBRARY_PATH_ORIG" in os.environ:
+                os.environ["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH_ORIG"]
+        try:
+            webbrowser.open(url)
+        finally:
+            if bundled_linux:
+                if library_path is None:
+                    os.environ.pop("LD_LIBRARY_PATH", None)
+                else:
+                    os.environ["LD_LIBRARY_PATH"] = library_path
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()

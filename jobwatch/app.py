@@ -22,7 +22,7 @@ from .telegram import is_configured, send_message, send_report
 
 SEEN = config.STATE_DIR / "seen_jobs.json"
 MASTER = config.STATE_DIR / "opportunites_master.csv"
-REPORTS = config.BASE_DIR / "rapports"
+REPORTS = config.APP_HOME / "rapports"
 PENDING = config.STATE_DIR / "pending_notifications.json"
 APPLICATIONS = config.STATE_DIR / "applications.json"
 LOG = logging.getLogger("jobwatch")
@@ -336,7 +336,7 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Veille d'offres internationales CDI, relocalisation et freelance")
     parser.add_argument("--dry-run", action="store_true", help="collecte et affiche sans modifier les fichiers ni notifier")
     parser.add_argument("--test-telegram", action="store_true", help="génère deux offres de test et les envoie sur Telegram")
@@ -351,7 +351,7 @@ def main() -> int:
     prospect_group.add_argument("--prospect-digest", action="store_true", help="envoie au maximum cinq prospects qualifiés dans un digest Telegram journalier")
     prospect_group.add_argument("--prospect-stats", action="store_true", help="affiche l’état et le quota de la prospection")
     parser.add_argument("--prospect-country", help="limite --prospect-scan à un code ISO configuré (ex. LU, BE, FR)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.cleanup_days is not None and args.cleanup_days < 0:
         parser.error("--cleanup-days doit être positif ou nul")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

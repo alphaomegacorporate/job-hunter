@@ -19,8 +19,9 @@ def run_healthcheck(root: Path = ROOT, web_url: str = "http://127.0.0.1:8765/api
         compile(source, str(root / "config.py"), "exec")
     except (OSError, SyntaxError) as exc:
         errors.append(f"config.py: {exc}")
-    state_dir = (root / os.getenv("JOBHUNTER_STATE_DIR", ".")).resolve()
-    for directory in dict.fromkeys((root, state_dir, root / "data", root / "rapports", root / "packs")):
+    app_home = (root / Path(os.getenv("JOBHUNTER_HOME", ".")).expanduser()).resolve()
+    state_dir = (app_home / os.getenv("JOBHUNTER_STATE_DIR", ".")).resolve()
+    for directory in dict.fromkeys((app_home, state_dir, app_home / "data", app_home / "rapports", app_home / "packs")):
         try:
             directory.mkdir(parents=True, exist_ok=True)
             if not os.access(directory, os.W_OK):

@@ -19,7 +19,7 @@ import requests
 import config
 
 LOG = logging.getLogger(__name__)
-CATALOG_PATH = config.BASE_DIR / "data" / "ats_catalog.json"
+CATALOG_PATH = config.DATA_DIR / "ats_catalog.json"
 CATALOG_URL = os.getenv(
     "ATS_CATALOG_URL",
     "https://raw.githubusercontent.com/veresk06/open-ats-feed/main/actor/data/companies.json",
@@ -162,7 +162,7 @@ def active_boards(limit: int | None = None, *, dry_run: bool = False) -> list[di
     remaining = max(0, cap - len(front))
     if not tail or not remaining:
         return front[:cap]
-    state_path = config.BASE_DIR / "data" / "ats_catalog_cursor.json"
+    state_path = config.DATA_DIR / "ats_catalog_cursor.json"
     try:
         cursor = int(json.loads(state_path.read_text(encoding="utf-8")).get("cursor", 0)) % len(tail)
     except (OSError, ValueError, TypeError, AttributeError):

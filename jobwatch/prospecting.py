@@ -12,6 +12,7 @@ import random
 import re
 import sqlite3
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -22,7 +23,7 @@ import requests
 import config
 
 LOG = logging.getLogger(__name__)
-DB_PATH = config.BASE_DIR / "data" / "prospecting.sqlite3"
+DB_PATH = config.DATA_DIR / "prospecting.sqlite3"
 OSM_SOURCE = "OpenStreetMap contributors"
 OSM_ATTRIBUTION = "© OpenStreetMap contributors — https://www.openstreetmap.org/copyright"
 USER_AGENT = "JobHunterProspects/1.0 (local business research; respectful, low-volume requests)"
@@ -330,7 +331,7 @@ def upsert_prospects(records: list[dict[str, Any]], path: Path = DB_PATH) -> int
     if not records:
         return 0
     timestamp = now_iso()
-    with connect(path) as db:
+    with closing(connect(path)) as db, db:
         for item in records:
             # Do not persist contact email/phone tags, which may identify a natural person.
             evidence = list(item.get("score_reasons", [])) + [f"Source : {item.get('source_url', '')}"]
@@ -357,7 +358,7 @@ def upsert_prospects(records: list[dict[str, Any]], path: Path = DB_PATH) -> int
 
 
 def record_scan(country_code: str, records_seen: int, upserted: int, error: str = "", path: Path = DB_PATH) -> None:
-    with connect(path) as db:
+    with closing(connect(path)) as db, db:
         db.execute("INSERT OR REPLACE INTO prospect_scans VALUES (?,?,?,?,?)",
                    (country_code.upper(), now_iso(), records_seen, upserted, error[:500]))
 
@@ -380,7 +381,7 @@ def read_prospects(path: Path = DB_PATH, *, limit: int = 1000, country_code: str
     if status:
         query += " AND status=?"; params.append(status)
     query += " ORDER BY potential_score DESC, last_seen_at DESC LIMIT ?"; params.append(limit)
-    with connect(path) as db:
+    with closing(connect(path)) as db, db:
         rows = [dict(row) for row in db.execute(query, params)]
     for row in rows:
         row["evidence"] = json.loads(row.pop("evidence_json", "[]") or "[]")
@@ -402,13 +403,13 @@ def update_prospect(prospect_id: str, *, status: str | None = None, notes: str |
     if not updates:
         return False
     values.append(prospect_id)
-    with connect(path) as db:
+    with closing(connect(path)) as db, db:
         cursor = db.execute(f"UPDATE prospects SET {', '.join(updates)} WHERE id=?", values)
     return cursor.rowcount > 0
 
 
 def prospect_stats(path: Path = DB_PATH) -> dict[str, Any]:
-    with connect(path) as db:
+    with closing(connect(path)) as db, db:
         total = db.execute("SELECT COUNT(*) FROM prospects").fetchone()[0]
         missing = db.execute("SELECT COUNT(*) FROM prospects WHERE website_status='non_renseigne'").fetchone()[0]
         eligible = db.execute("SELECT COUNT(*) FROM prospects WHERE status IN ('new','qualified') AND telegram_sent_at='' AND potential_score>=? AND website_status IN ('non_renseigne','inaccessible')", (config.PROSPECT_MIN_SCORE,)).fetchone()[0]
@@ -462,11 +463,11 @@ def send_daily_digest(*, path: Path = DB_PATH, sender: Callable[[str], bool] | N
         return False, "Aucune base de prospects : le mode dry-run n’a rien créé."
     digest_date = datetime.now().date().isoformat()
     if dry_run:
-        db_context = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        db_context = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
         db_context.row_factory = sqlite3.Row
     else:
         db_context = connect(path)
-    with db_context as db:
+    with closing(db_context) as db, db:
         old = db.execute("SELECT status FROM prospect_digests WHERE digest_date=?", (digest_date,)).fetchone()
         if old:
             return False, f"Digest déjà réservé aujourd’hui (état : {old['status']}); aucune nouvelle fiche envoyée."
@@ -494,7 +495,7 @@ def send_daily_digest(*, path: Path = DB_PATH, sender: Callable[[str], bool] | N
     except Exception:
         LOG.exception("Résultat d’envoi Telegram incertain pour le digest de prospects")
         ok = False
-    with connect(path) as db:
+    with closing(connect(path)) as db, db:
         if ok:
             db.execute("UPDATE prospect_digests SET status='sent',sent_at=? WHERE digest_date=?", (now_iso(), digest_date))
             db.executemany("UPDATE prospects SET telegram_sent_at=?,status=CASE WHEN status='new' THEN 'qualified' ELSE status END WHERE id=?",

@@ -8,6 +8,8 @@ Pour ajuster le seuil temporairement, définir `MIN_PROFILE_MATCH=75` dans `.env
 
 ## Installation
 
+Les [installateurs Windows, macOS et Linux](deploy/desktop/README.md) embarquent Python et ouvrent le tableau de bord dans votre navigateur. Pour travailler sur le code, utilisez l'installation depuis les sources ci-dessous.
+
 Depuis la racine du dépôt, avec Python 3.12 ou 3.14 :
 
 ```bash
@@ -187,3 +189,5 @@ Le rapport affiche `Eligible ADEM (Metier en penurie)` comme signal de repérage
 Proposez vos changements via une pull request vers `develop`. Pour échanger avec le mainteneur, écrivez à <berlinkoueni25@gmail.com>. Le [guide de contribution](CONTRIBUTING.md) décrit le parcours et la commande de test.
 
 Le code source est distribué sous [licence MIT](LICENSE).
+
+Les [60 améliorations proposées](docs/ROADMAP.md) indiquent les priorités pour les prochaines versions.

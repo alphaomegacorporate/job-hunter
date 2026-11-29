@@ -1,0 +1,10 @@
+[Unit]
+Description=Send one daily top-five prospect digest to Telegram
+
+[Timer]
+OnCalendar=*-*-* 19:40:00
+Persistent=true
+Unit=jobhunter-prospect-digest.service
+
+[Install]
+WantedBy=timers.target

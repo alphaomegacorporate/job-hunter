@@ -1,0 +1,8 @@
+[Unit]
+Description=Send daily business prospect digest
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/job_hunter
+ExecStart=%h/job_hunter/scripts/run_prospect.sh digest

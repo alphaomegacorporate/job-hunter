@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Job Hunter — Veille internationale</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Navigation principale">
+      <a class="brand" href="#overview" aria-label="Job Hunter, accueil">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 24 13 8l5 11 4-8 5 13"/><path d="M7 27h18"/></svg></span>
+        <span>Job Hunter</span>
+      </a>
+      <div class="side-caption">ESPACE DE VEILLE</div>
+      <nav class="nav-links">
+        <button class="nav-link active" data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Vue d’ensemble</span></button>
+        <button class="nav-link" data-view="opportunities"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><span>Opportunités</span></button>
+        <button class="nav-link" data-view="prospects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-5 8 5v12"/><path d="M9 20v-6h6v6M3 9l9 5 9-5"/></svg><span>Prospects web</span><span id="prospect-nav-count" class="nav-count">0</span></button>
+        <button class="nav-link" data-view="applications"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 4V2m8 2V2M8 10h8m-8 4h5"/></svg><span>Candidatures</span><span id="application-nav-count" class="nav-count">0</span></button>
+        <button class="nav-link" data-view="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v6h5M10 14h6M10 17h6"/></svg><span>Rapports</span></button>
+        <button class="nav-link" data-view="sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg><span>Sources</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="live-dot" aria-hidden="true"></span>
+        <div><strong id="sidebar-status">En veille</strong><small>Collecte locale activée</small></div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div><p class="eyebrow" id="page-eyebrow">TABLEAU DE BORD</p><h1 id="page-title">Vos prochaines opportunités</h1><p class="subhead" id="today-label">Votre veille, réunie au même endroit.</p></div>
+        <button id="run-button" class="primary-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg><span>Lancer la veille</span></button>
+      </header>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <div id="provenance-banner" class="provenance-banner" role="status" hidden></div>
+
+      <section id="overview-view" class="view active-view" aria-labelledby="page-title">
+        <div class="metrics" aria-label="Résumé des offres">
+          <div class="metric"><strong id="metric-total">—</strong><span id="metric-total-label">opportunités suivies</span></div>
+          <div class="metric"><strong id="metric-freelance">—</strong><span>missions freelance</span></div>
+          <div class="metric"><strong id="metric-cdi">—</strong><span>emplois / CDI</span></div>
+          <div class="metric"><strong id="metric-lux">—</strong><span>au Luxembourg</span></div>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">SÉLECTION RÉCENTE</p><h2>Les offres à explorer</h2></div><button class="text-button" data-go="opportunities">Toutes les opportunités <span aria-hidden="true">→</span></button></div>
+        <div id="overview-list" class="opportunity-list"></div>
+      </section>
+
+      <section id="applications-view" class="view" aria-labelledby="applications-heading">
+        <div class="section-heading"><div><p class="eyebrow">VOTRE PARCOURS</p><h2 id="applications-heading">Suivi des candidatures</h2><p class="subhead">Gardez les prochaines actions visibles et faites avancer chaque offre.</p></div></div>
+        <div class="application-metrics" id="application-metrics"></div>
+        <div class="application-toolbar">
+          <label><span class="sr-only">Filtrer les candidatures</span><select id="application-filter">
+            <option value="">Toutes les candidatures</option><option value="due">À relancer</option><option value="freelance">Freelance</option><option value="lux">Luxembourg / ADEM</option><option value="agency">Agences &amp; ESN</option>
+          </select></label>
+          <a class="secondary-button" href="/applications.csv">Exporter le suivi CSV</a>
+        </div>
+        <div id="application-list" class="application-list"></div>
+      </section>
+
+      <section id="prospects-view" class="view" aria-labelledby="prospects-heading">
+        <div class="section-heading"><div><p class="eyebrow">DÉVELOPPEMENT COMMERCIAL</p><h2 id="prospects-heading">Entreprises à accompagner</h2><p class="subhead">Repère des entreprises dont la fiche publique ne référence pas de site et classe les pistes selon leur adéquation avec tes services.</p></div><button id="prospect-scan-button" class="primary-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg><span>Scanner les entreprises</span></button></div>
+        <div id="prospect-metrics" class="prospect-metrics" aria-label="Résumé de la prospection"></div>
+        <div class="prospect-toolbar">
+          <label><span class="sr-only">Rechercher un prospect</span><input id="prospect-search" type="search" placeholder="Entreprise, secteur ou ville…" autocomplete="off"></label>
+          <label><span class="sr-only">Filtrer les prospects par pays</span><select id="prospect-country-filter"><option value="">Tous les pays</option></select></label>
+          <label><span class="sr-only">Filtrer les prospects par état du site</span><select id="prospect-site-filter"><option value="">Tous les états de site</option><option value="non_renseigne">Aucun site référencé</option><option value="inaccessible">Site inaccessible</option><option value="site_actif">Site actif</option></select></label>
+        </div>
+        <p class="prospect-disclaimer">Un champ site vide signifie « aucun site référencé par la source », pas « l’entreprise n’a pas de site ». Vérifie chaque fiche et adapte ton message avant tout contact.</p>
+        <div id="prospect-list" class="prospect-list" aria-live="polite"></div>
+        <p class="osm-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · Données source sous ODbL</p>
+      </section>
+
+      <section id="opportunities-view" class="view" aria-labelledby="opportunities-heading">
+        <div class="section-heading list-heading"><div><p class="eyebrow">VOTRE SÉLECTION · CV ≥ 70%</p><h2 id="opportunities-heading">Opportunités</h2><p class="subhead" id="result-count">Chargement…</p><p class="profile-note">Profil du CV : développement full-stack et mobile · React, React Native/Expo, Next.js, TypeScript, Node.js, Laravel/PHP, APIs et cybersécurité. Les annonces sous le seuil sont exclues.</p></div></div>
+        <form class="filters" id="filter-form" role="search" onsubmit="return false">
+          <label class="search-control"><span class="sr-only">Rechercher une offre</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="search-input" type="search" placeholder="Poste, entreprise, technologie…" autocomplete="off"></label>
+          <label><span class="sr-only">Filtrer par pays</span><select id="location-filter"><option value="">Tous les lieux</option></select></label>
+          <label><span class="sr-only">Filtrer par type</span><select id="type-filter"><option value="">Tous les types</option><option>FREELANCE</option><option>EMPLOI / CDI</option></select></label>
+          <label><span class="sr-only">Filtrer par catégorie de source</span><select id="category-filter"><option value="">Toutes les sources</option><option>Agence / ESN</option><option>Cabinet de recrutement</option><option>Cabinet IT</option><option>Plateforme freelance</option><option>LinkedIn</option><option>Employeur direct</option></select></label>
+          <label><span class="sr-only">Correspondance CV minimum</span><select id="match-filter"><option value="70">Match CV ≥ 70%</option><option value="80">Match CV ≥ 80%</option><option value="90">Match CV ≥ 90%</option></select></label>
+          <label><span class="sr-only">Priorité minimum</span><select id="score-filter"><option value="0">Toutes les priorités</option><option value="5">Priorité ≥ 5</option><option value="8">Priorité ≥ 8</option><option value="12">Priorité ≥ 12</option></select></label>
+          <button type="button" id="clear-filters" class="clear-button">Effacer</button>
+        </form>
+        <div class="table-heading" aria-hidden="true"><span>OFFRE · CORRESPONDANCE CV</span><span>LIEU</span><span>TYPE</span><span>PRIORITÉ</span><span></span></div>
+        <div id="opportunity-list" class="opportunity-list"></div>
+      </section>
+
+      <section id="reports-view" class="view" aria-labelledby="reports-heading">
+        <div class="section-heading"><div><p class="eyebrow">VOS EXPORTS</p><h2 id="reports-heading">Rapports</h2><p class="subhead">Les derniers fichiers générés par votre veille.</p></div></div>
+        <div id="report-list" class="report-list"></div>
+      </section>
+
+      <section id="sources-view" class="view" aria-labelledby="sources-heading">
+        <div class="section-heading"><div><p class="eyebrow">COUVERTURE</p><h2 id="sources-heading">Sources de veille</h2><p class="subhead">Portails suivis et connecteurs actuellement actifs.</p></div></div>
+        <div class="source-summary" id="source-summary"></div>
+        <div class="source-table" id="source-list"></div>
+        <div class="linkedin-searches"><div><p class="eyebrow">ACCÈS RAPIDE</p><h3>Recherches LinkedIn prêtes à ouvrir</h3><p class="subhead">Liens de recherche sur les 7 derniers jours, par compétence et zone.</p></div><div id="linkedin-search-list" class="linkedin-search-list"></div></div>
+        <p class="source-note">Les flux RSS et APIs publics sont collectés automatiquement. Les portails sans flux ouvert nécessitent un sélecteur HTML dédié dans <code>config.py</code>.</p>
+      </section>
+
+      <footer class="app-footer"><span>Job Hunter</span><span>Une veille claire, à votre rythme.</span><span id="last-run">Données locales</span></footer>
+    </main>
+  </div>
+
+  <dialog id="draft-dialog" class="draft-dialog" aria-labelledby="draft-title">
+    <form method="dialog" class="dialog-close-row"><button class="close-button" aria-label="Fermer">×</button></form>
+    <p class="eyebrow">BROUILLON DE CANDIDATURE</p><h2 id="draft-title">Préparer un message</h2>
+    <label>Destinataire<input id="draft-to" type="text" placeholder="Adresse email de recrutement"></label>
+    <label>Objet<input id="draft-subject" type="text"></label>
+    <label>Message<textarea id="draft-body" rows="9"></textarea></label>
+    <div class="dialog-actions"><a id="cv-download" class="secondary-button" href="/profile/cv" hidden>Télécharger mon CV</a><button id="copy-draft" class="secondary-button" type="button">Copier le message</button><button id="save-followup" class="secondary-button" type="button" hidden>Enregistrer le brouillon</button><button id="mark-followup-sent" class="secondary-button" type="button" hidden>Marquer la relance envoyée</button><a id="mailto-link" class="primary-button" href="#">Ouvrir dans votre messagerie</a></div>
+    <p class="dialog-hint">Télécharge ton CV puis joins-le dans ta messagerie. Vérifie et personnalise le brouillon avant l’envoi.</p>
+  </dialog>
+  <dialog id="pack-dialog" class="draft-dialog pack-dialog">
+    <form method="dialog" class="dialog-close-row"><button class="close-button" aria-label="Fermer">×</button></form>
+    <p class="eyebrow">DOSSIER DE CANDIDATURE</p><h2>Pack prêt à personnaliser</h2>
+    <div id="pack-prospect-links" class="pack-prospect-links"></div>
+    <section class="pack-contact"><h3>Contact recruteur</h3><div class="pack-contact-grid">
+      <label>Nom <input id="recruiter-name" maxlength="200"></label><label>Rôle <input id="recruiter-role" maxlength="200" placeholder="Talent Acquisition, recruteur IT…"></label><label>Email <input id="recruiter-email" type="email" maxlength="200"></label>
+      <label>Canal <select id="recruiter-channel"><option value="">À renseigner</option><option>LinkedIn</option><option>Email</option><option>Téléphone</option></select></label>
+      <label>Dernier échange <input id="recruiter-last-contact" type="date"></label></div>
+      <label>Notes de suivi <textarea id="application-notes" rows="3" maxlength="4000"></textarea></label>
+    </section>
+    <div id="pack-documents"></div>
+    <div class="dialog-actions"><button id="save-pack" class="primary-button" type="button">Enregistrer mes modifications</button></div>
+    <p class="dialog-hint">Vérifie chaque affirmation et ajoute des réalisations exactes avant l’envoi.</p>
+  </dialog>
+  <script src="/app.js" defer></script>
+</body>
+</html>

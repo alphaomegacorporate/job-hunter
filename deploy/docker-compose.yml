@@ -1,0 +1,39 @@
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    user: "1000:1000"
+    env_file:
+      - ../.env
+    environment:
+      JOBHUNTER_STATE_DIR: /app/state
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ../config.py:/app/config.py:ro
+      - ../data:/app/data
+      - ../rapports:/app/rapports
+      - ../packs:/app/packs
+      - ../logs:/app/logs
+      - ../.jobhunter-state:/app/state
+    restart: unless-stopped
+
+  scan:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    user: "1000:1000"
+    env_file:
+      - ../.env
+    environment:
+      JOBHUNTER_STATE_DIR: /app/state
+    volumes:
+      - ../config.py:/app/config.py:ro
+      - ../data:/app/data
+      - ../rapports:/app/rapports
+      - ../packs:/app/packs
+      - ../logs:/app/logs
+      - ../.jobhunter-state:/app/state
+    command: ["flock", "-n", "/app/state/.job_hunter.lock", "python", "job_hunter.py", "--quiet"]
+    profiles: ["scan"]

@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect public local business prospects each morning
+
+[Timer]
+OnCalendar=*-*-* 08:30:00
+Persistent=true
+Unit=jobhunter-prospect-scan.service
+
+[Install]
+WantedBy=timers.target

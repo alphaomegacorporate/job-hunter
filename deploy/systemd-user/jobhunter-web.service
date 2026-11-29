@@ -1,0 +1,13 @@
+[Unit]
+Description=Job Hunter local web dashboard
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/job_hunter
+ExecStart=%h/job_hunter/venv/bin/python -m jobwatch.web --host 127.0.0.1 --port 8765 --no-browser
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

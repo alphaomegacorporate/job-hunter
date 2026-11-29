@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Job Hunter at 08:00, 13:40 and 19:30
+
+[Timer]
+OnCalendar=*-*-* 08:00:00
+OnCalendar=*-*-* 13:40:00
+OnCalendar=*-*-* 19:30:00
+Persistent=true
+Unit=jobhunter-scan.service
+
+[Install]
+WantedBy=timers.target

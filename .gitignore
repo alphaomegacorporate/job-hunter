@@ -30,3 +30,6 @@ packs/*
 *.key
 *.pdf
 /dist/
+applications.lock
+.applications-*.tmp
+*.jhbackup

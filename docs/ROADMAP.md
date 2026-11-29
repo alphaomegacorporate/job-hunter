@@ -12,6 +12,8 @@ Avant chaque préversion, le mainteneur peut consacrer environ un tiers de l'eff
 
 ## P0 · Installation, sécurité et intégrité des données
 
+En préversion 0.1.1, l'import de l'ancien suivi, les références portables des packs, la sauvegarde chiffrée, le contrôle des hôtes et le verrouillage des écritures de candidatures sont disponibles. Le suivi accepte une échéance personnalisée, l'export d'agenda couvre les relances et la page Rapports propose un diagnostic sans données de candidature.
+
 1. Signer l'installateur Windows avec Authenticode et vérifier sa signature en CI.
 2. Notariser et agrafer les images disque macOS avant leur diffusion publique.
 3. Publier les installateurs validés dans GitHub Releases avec des notes de version.

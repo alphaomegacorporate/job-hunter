@@ -2,28 +2,31 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import json
 import io
 import logging
 import os
+import platform
 import subprocess
 import sys
 import threading
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse, urlsplit
 
 import config
+from . import application_store, backup
 from .normalize import job_id
 from .profile import candidate_compatibility, candidate_score, classify_type, clean_imported_title, skill_hits
 from .linkedin import search_links
-from .application_pack import PACKS, build_pack, prepare_pack
-from .followups import add_business_days
+from .application_pack import PACKS, PACK_DOCUMENTS, build_pack, prepare_pack, resolve_pack_directory
+from .followups import FOLLOWUP_STATUSES, add_business_days, calendar_export
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).with_name("static")
@@ -32,7 +35,6 @@ MASTER = config.STATE_DIR / "opportunites_master.csv"
 APPLICATIONS = config.STATE_DIR / "applications.json"
 LEGACY = config.STATE_DIR / "opportunites_berlin.csv"
 RUN_LOCK = threading.Lock()
-APPLICATION_LOCK = threading.Lock()
 RUN_STATE = {"running": False, "last_finished": "", "last_status": "Prêt", "last_output": ""}
 LOG = logging.getLogger("jobwatch.web")
 
@@ -127,17 +129,28 @@ def reports_data() -> list[dict[str, str]]:
 
 
 def read_applications() -> dict[str, dict[str, Any]]:
-    try:
-        data = json.loads(APPLICATIONS.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
-        return {}
+    return application_store.read(APPLICATIONS)
 
 
 def save_applications(records: dict[str, dict[str, Any]]) -> None:
-    temp = APPLICATIONS.with_suffix(".json.tmp")
-    temp.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(APPLICATIONS)
+    application_store.write(APPLICATIONS, records)
+
+
+def _allowed_host(value: str) -> bool:
+    if not value or any(part in value for part in ("/", "\\", "?", "#", "@", "%")) or any(c.isspace() for c in value):
+        return False
+    try:
+        authority = urlsplit("//" + value)
+        port = authority.port
+    except ValueError:
+        return False
+    allowed = {"localhost", "127.0.0.1", "::1"}
+    allowed.update(name.strip().casefold() for name in os.getenv("JOBHUNTER_ALLOWED_HOSTS", "").split(",") if name.strip())
+    name = authority.hostname or ""
+    if name not in allowed:
+        return False
+    canonical = f"[{name}]" if ":" in name else name
+    return value.casefold() == (f"{canonical}:{port}" if port is not None else canonical)
 
 
 def _run_cli(*args: str, timeout: int) -> subprocess.CompletedProcess:
@@ -191,6 +204,15 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         LOG.info("%s - %s", self.address_string(), fmt % args)
 
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1 or not _allowed_host(hosts[0]):
+            self.send_error(403, "Hôte non autorisé")
+            return False
+        return True
+
     def _json(self, payload, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -207,6 +229,36 @@ class Handler(SimpleHTTPRequestHandler):
             self._json({"jobs": jobs, "count": len(jobs), "using_legacy": MASTER.exists() is False and LEGACY.exists()})
         elif parsed.path == "/api/reports": self._json({"reports": reports_data()})
         elif parsed.path == "/api/applications": self._json({"applications": read_applications()})
+        elif parsed.path == "/diagnostic.json":
+            from .telegram import is_configured
+
+            try:
+                application_store.read(APPLICATIONS, strict=True)
+                application_data = "lisible" if APPLICATIONS.is_file() else "absente"
+            except (OSError, ValueError):
+                application_data = "illisible"
+            data = json.dumps({
+                "system": platform.system(), "python": platform.python_version(),
+                "packaged": bool(getattr(sys, "frozen", False)),
+                "state_writable": os.access(config.STATE_DIR, os.W_OK),
+                "application_data": application_data, "telegram_configured": is_configured(),
+            }, ensure_ascii=False, indent=2).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="diagnostic-job-hunter.json"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif parsed.path == "/applications.ics":
+            data = calendar_export(read_applications())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/calendar; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="relances-job-hunter.ics"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         elif parsed.path == "/api/prospects":
             from .prospecting import DB_PATH as PROSPECT_DB, COUNTRIES, prospect_stats, read_prospects
             params = parse_qs(parsed.query)
@@ -263,8 +315,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._json({"searches": search_links(), "guest_enabled": config.LINKEDIN_GUEST_ENABLED})
         elif parsed.path.startswith("/packs/"):
             candidate = (PACKS / unquote(parsed.path.removeprefix("/packs/"))).resolve()
-            allowed = {"pitch_et_lettre.md", "resume_cv_highlights.md", "fiche_entretien.md"}
-            if not candidate.is_relative_to(PACKS.resolve()) or candidate.name not in allowed or not candidate.is_file():
+            if not candidate.is_relative_to(PACKS.resolve()) or candidate.name not in PACK_DOCUMENTS or not candidate.is_file():
                 self.send_error(404); return
             body = candidate.read_bytes()
             self.send_response(200)
@@ -298,11 +349,50 @@ class Handler(SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self) -> None:
+        host = self.headers.get("Host", "")
+        origins = self.headers.get_all("Origin") if hasattr(self.headers, "get_all") else [self.headers.get("Origin")]
+        if origins not in ([f"http://{host}"], [f"https://{host}"]):
+            self.send_error(403, "Origine invalide")
+            return
         parsed = urlparse(self.path)
+        if parsed.path in {"/api/backup/export", "/api/backup/preview", "/api/backup/restore"}:
+            try:
+                exporting = parsed.path.endswith("/export")
+                limit = 4096 if exporting else backup.MAX_ARCHIVE * 4 // 3 + 8192
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= limit:
+                    raise ValueError("Requête vide ou trop volumineuse.")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("Requête de sauvegarde invalide.")
+                password = payload.get("password")
+                if exporting:
+                    with application_store.lock(APPLICATIONS):
+                        records = backup.portable_records(application_store.read(APPLICATIONS, strict=True), PACKS)
+                    data = backup.encrypt(records, password)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", 'attachment; filename="job-hunter.jhbackup"')
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                else:
+                    archive = payload.get("archive")
+                    if not isinstance(archive, str):
+                        raise ValueError("Sélectionnez une sauvegarde.")
+                    try:
+                        data = base64.b64decode(archive, validate=True)
+                    except ValueError as exc:
+                        raise ValueError("Format de sauvegarde invalide.") from exc
+                    records = backup.decrypt(data, password)
+                    self._json(backup.merge(APPLICATIONS, records, apply=parsed.path.endswith("/restore")))
+            except ValueError as exc:
+                self._json({"message": str(exc)}, 400)
+            except OSError:
+                self._json({"message": "Les candidatures sont indisponibles. Réessayez après la collecte."}, 409)
+            return
         if parsed.path in {"/api/prospects/scan", "/api/prospects/action"}:
-            host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
-            if not host or not origin or urlparse(origin).netloc != host:
-                self.send_error(403, "Origine invalide"); return
             try:
                 length = max(0, min(int(self.headers.get("Content-Length", "0")), 8192))
                 payload = json.loads(self.rfile.read(length))
@@ -326,9 +416,6 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(400, "Requête invalide")
             return
         if parsed.path == "/api/applications":
-            host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
-            if not host or not origin or urlparse(origin).netloc != host:
-                self.send_error(403, "Origine invalide"); return
             try:
                 length = max(0, min(int(self.headers.get("Content-Length", "0")), 16384))
                 payload = json.loads(self.rfile.read(length))
@@ -336,9 +423,9 @@ class Handler(SimpleHTTPRequestHandler):
                     self.send_error(400, "Requête invalide"); return
                 job_id, status = str(payload.get("job_id", "")), str(payload.get("status", ""))
                 action = str(payload.get("action", ""))
-                if job_id and action in {"save_followup_draft", "mark_followup_sent"}:
-                    with APPLICATION_LOCK:
-                        records = read_applications()
+                if job_id and action in {"save_followup_draft", "mark_followup_sent", "set_followup_date"}:
+                    with application_store.lock(APPLICATIONS):
+                        records = application_store.read(APPLICATIONS, strict=True)
                         record = records.get(job_id)
                         if not isinstance(record, dict):
                             self.send_error(404, "Candidature introuvable"); return
@@ -347,6 +434,12 @@ class Handler(SimpleHTTPRequestHandler):
                             draft = str(payload.get("followup_draft", ""))
                             if len(draft) > 12000: self.send_error(400, "Brouillon trop long"); return
                             record["followup_draft"] = draft
+                        elif action == "set_followup_date":
+                            value = payload.get("next_followup_date")
+                            if record.get("status") not in FOLLOWUP_STATUSES or not isinstance(value, str):
+                                self.send_error(400, "Date de relance invalide"); return
+                            record["next_followup_date"] = date.fromisoformat(value).isoformat()
+                            record.pop("last_followup_reminder_date", None)
                         else:
                             record["last_followup_sent_at"] = now.isoformat(timespec="minutes")
                             record["followup_count"] = int(record.get("followup_count", 0)) + 1
@@ -358,8 +451,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return
                 if not job_id or status not in {"À examiner", "Candidature préparée", "Candidature envoyée", "Entretien", "Refus", "Favori"}:
                     self.send_error(400, "Statut ou offre invalide"); return
-                with APPLICATION_LOCK:
-                    records = read_applications()
+                with application_store.lock(APPLICATIONS):
+                    records = application_store.read(APPLICATIONS, strict=True)
                     if status == "À examiner": records.pop(job_id, None)
                     else:
                         record = records.get(job_id, {})
@@ -379,27 +472,38 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(400, "Requête invalide")
             return
         if parsed.path in {"/api/packs", "/api/packs/save"}:
-            host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
-            if not host or not origin or urlparse(origin).netloc != host:
-                self.send_error(403, "Origine invalide"); return
             try:
                 length = max(0, min(int(self.headers.get("Content-Length", "0")), 65536))
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict): raise ValueError("invalid payload")
                 ident = str(payload.get("job_id", ""))
                 job = next((item for item in read_jobs() if item["id"] == ident), None)
-                if not job: self.send_error(404, "Offre introuvable"); return
-                allowed_files = {"pitch_et_lettre.md", "resume_cv_highlights.md", "fiche_entretien.md"}
-                with APPLICATION_LOCK:
-                    records = read_applications()
+                with application_store.lock(APPLICATIONS):
+                    records = application_store.read(APPLICATIONS, strict=True)
+                    if not job:
+                        saved = records.get(ident)
+                        if saved is None:
+                            self.send_error(404, "Offre introuvable"); return
+                        job = {**saved, "id": ident, "title": saved.get("title") or "Candidature importée"}
                     record = records.setdefault(ident, {})
+                    pack_dir = resolve_pack_directory(record.get("pack_directory"), PACKS)
                     if parsed.path == "/api/packs":
-                        paths = {name: record.get("pack_files", {}).get(name, "") for name in allowed_files}
-                        pack_dir = Path(record.get("pack_directory", "")).resolve() if record.get("pack_directory") else None
-                        if not pack_dir or not pack_dir.is_relative_to(PACKS.resolve()) or not all(Path(value).is_file() for value in paths.values()):
-                            paths = prepare_pack(job)
-                            record["pack_directory"] = paths["directory"]
-                            record["pack_files"] = {name: paths[name] for name in allowed_files}
+                        recreate = pack_dir is None or not pack_dir.is_dir()
+                        if recreate:
+                            paths = prepare_pack(job, PACKS, overwrite=False)
+                            pack_dir = Path(paths["directory"]).resolve()
+                        drafts = record.get("pack_drafts") or {}
+                        links = build_pack(job)
+                        documents = {}
+                        for name in PACK_DOCUMENTS:
+                            file = pack_dir / name
+                            if file.is_symlink():
+                                raise ValueError("Document de pack invalide.")
+                            if not file.is_file() or (recreate and name in drafts):
+                                file.write_text(drafts.get(name, links[name]), encoding="utf-8")
+                            documents[name] = file.read_text(encoding="utf-8")
+                        record["pack_directory"] = pack_dir.name
+                        record.pop("pack_files", None)
                         now = datetime.now().astimezone()
                         current_status = record.get("status", "")
                         next_status = current_status if current_status in {"Candidature envoyée", "Entretien", "Refus"} else "Candidature préparée"
@@ -411,21 +515,23 @@ class Handler(SimpleHTTPRequestHandler):
                         if next_status == "Candidature préparée":
                             record.setdefault("next_followup_date", add_business_days(now.date(), 5).isoformat())
                         save_applications(records)
-                        documents = {name: Path(path).read_text(encoding="utf-8") for name, path in record["pack_files"].items()}
-                        base_url = "/packs/" + quote(Path(record["pack_directory"]).name) + "/"
-                        links = build_pack(job)
-                        self._json({"ok": True, "files": documents, "downloads": {name: base_url + quote(name) for name in allowed_files},
+                        base_url = "/packs/" + quote(pack_dir.name) + "/"
+                        self._json({"ok": True, "files": documents, "downloads": {name: base_url + quote(name) for name in PACK_DOCUMENTS},
                                     "linkedin_recruiter_search": links["linkedin_recruiter_search"], "career_site": links["career_site"],
                                     "applications": records})
                     else:
-                        pack_dir = Path(record.get("pack_directory", "")).resolve()
-                        if not pack_dir.is_relative_to(PACKS.resolve()): self.send_error(400, "Dossier invalide"); return
+                        if pack_dir is None or not pack_dir.is_dir(): self.send_error(400, "Dossier invalide"); return
                         files = payload.get("files", {})
-                        if not isinstance(files, dict): raise ValueError("invalid files")
+                        if not isinstance(files, dict) or any(
+                            name not in PACK_DOCUMENTS or not isinstance(content, str) or len(content) > 30000
+                            or (pack_dir / name).is_symlink() for name, content in files.items()
+                        ):
+                            raise ValueError("Documents invalides.")
                         for name, content in files.items():
-                            if name in allowed_files and isinstance(content, str) and len(content) <= 30000:
-                                (pack_dir / name).write_text(content, encoding="utf-8")
-                        record["pack_drafts"] = {name: files[name] for name in allowed_files if isinstance(files.get(name), str)}
+                            (pack_dir / name).write_text(content, encoding="utf-8")
+                        record.setdefault("pack_drafts", {}).update(files)
+                        record["pack_directory"] = pack_dir.name
+                        record.pop("pack_files", None)
                         contact = payload.get("recruiter_contact", {})
                         if isinstance(contact, dict):
                             record["recruiter_contact"] = {key: str(contact.get(key, ""))[:200] for key in ("name", "role", "email", "channel", "last_contact")}
@@ -437,10 +543,6 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(400, "Requête invalide")
             return
         if parsed.path != "/api/run": self.send_error(404); return
-        host = self.headers.get("Host", "")
-        origin = self.headers.get("Origin")
-        if not host or not origin or urlparse(origin).netloc != host:
-            self.send_error(403, "Origine invalide"); return
         source = parse_qs(parsed.query).get("source", [""])[0].strip()
         known_sources = {item["name"] for item in config.API_SOURCES + config.ATS_BOARDS + config.HTML_TARGETS}
         known_sources |= {"We Work Remotely", "Remotive", "Jobicy", "LinkedIn"}

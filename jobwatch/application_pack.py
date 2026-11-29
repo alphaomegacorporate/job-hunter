@@ -2,12 +2,24 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlencode
 
 import config
 
 PACKS = config.APP_HOME / "packs"
+PACK_DOCUMENTS = ("pitch_et_lettre.md", "resume_cv_highlights.md", "fiche_entretien.md")
+
+
+def resolve_pack_directory(reference: object, root: Path) -> Path | None:
+    if not isinstance(reference, str) or not reference:
+        return None
+    # Older versions stored an absolute path, possibly from a different OS.
+    name = PureWindowsPath(reference).name
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,125}", name):
+        return None
+    candidate = (root / name).resolve()
+    return candidate if candidate.parent == root.resolve() and candidate.name == name else None
 
 
 def _slug(value: str) -> str:
@@ -79,18 +91,23 @@ def build_pack(job: dict) -> dict[str, str]:
     }
 
 
-def prepare_pack(job: dict, root: Path | None = None) -> dict[str, str]:
+def prepare_pack(job: dict, root: Path | None = None, *, overwrite: bool = True) -> dict[str, str]:
     """Write an editable pack, returning its paths and prospect links."""
     files = build_pack(job)
     base = root or PACKS
     title, company, _, _ = _context(job)
     ident = re.sub(r"[^a-f0-9]", "", str(job.get("id", "")))[:10]
-    folder = base / f"{_slug(company)}-{_slug(title)[:42]}-{ident or 'offer'}"
+    folder = resolve_pack_directory(f"{_slug(company)}-{_slug(title)[:42]}-{ident or 'offer'}", base)
+    if folder is None:
+        raise ValueError("Dossier de candidature invalide.")
     folder.mkdir(parents=True, exist_ok=True)
     output: dict[str, str] = {}
-    for filename in ("pitch_et_lettre.md", "resume_cv_highlights.md", "fiche_entretien.md"):
+    for filename in PACK_DOCUMENTS:
         path = folder / filename
-        path.write_text(files[filename], encoding="utf-8")
+        if path.is_symlink():
+            raise ValueError("Document de candidature invalide.")
+        if overwrite or not path.exists():
+            path.write_text(files[filename], encoding="utf-8")
         output[filename] = str(path)
     output["directory"] = str(folder)
     output["linkedin_recruiter_search"] = files["linkedin_recruiter_search"]

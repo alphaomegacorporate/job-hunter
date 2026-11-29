@@ -40,7 +40,7 @@ document.querySelector("#prospect-metrics").innerHTML=`<div><strong>${stats.tota
 document.querySelector("#prospect-list").innerHTML=rows.length?rows.map(prospectMarkup).join(""):`<div class="empty-state">${state.prospects.length?"Aucun prospect ne correspond à ces filtres.":"Aucun prospect enregistré. Lance un scan pour démarrer, puis vérifie les entreprises avant de les contacter."}</div>`;
 document.querySelectorAll(".prospect-copy").forEach(button=>button.addEventListener("click",async()=>{const text=button.closest(".prospect-card").querySelector(".prospect-draft textarea").value;try{await navigator.clipboard.writeText(text);showNotice("Brouillon copié; personnalise-le avant tout contact.")}catch{showNotice("Le presse-papiers n’est pas disponible dans ce contexte.",true)}}));
 document.querySelectorAll(".prospect-mark").forEach(button=>button.addEventListener("click",async()=>{const card=button.closest(".prospect-card"),row=state.prospects.find(item=>item.id===card.dataset.prospectId);try{const response=await fetch("/api/prospects/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prospect_id:row.id,status:button.dataset.status})});if(!response.ok)throw Error();row.status=button.dataset.status;renderProspects();showNotice(button.dataset.status==="qualified"?"Prospect ajouté à ton suivi.":"Prospect écarté.")}catch{showNotice("Impossible d’enregistrer le statut du prospect.",true)}}))}
-function jobMarkup(job,index){const title=escapeHtml(job.title||"Offre sans titre"),source=escapeHtml(job.source||"Source inconnue"),link=safeHref(job.link||"#"),location=escapeHtml(job.lieu_principal||"International / Non précisé"),zones=escapeHtml(job.zones_detectees||""),kind=job.type==="FREELANCE"?"FREELANCE":"EMPLOI / CDI",adem=job.adem_label?`<span class="adem-badge">${escapeHtml(job.adem_label)}</span>`:"",fit=Number(job.cv_match_percent||0),fitBadge=`<span class="cv-fit" title="${escapeHtml(job.cv_match_reasons||"Correspondance calculée sur le CV")}">CV ${fit}%</span>`,category=job.source_category||"Employeur direct",sourceBadge=category.includes("Agence")||category.includes("Cabinet")||category==="LinkedIn"?`<span class="source-category">${escapeHtml(category)}</span>`:"",application=state.applications[job.id]?.status||"À examiner",updated=state.applications[job.id]?.updated_at,statusDate=updated?`<small class="application-updated">Suivi modifié ${escapeHtml(new Date(updated).toLocaleDateString("fr-FR"))}</small>`:"",statuses=["À examiner","Favori","Candidature préparée","Candidature envoyée","Entretien","Refus"];
+function jobMarkup(job,index){const title=escapeHtml(job.title||"Offre sans titre"),source=escapeHtml(job.source||"Source inconnue"),link=safeHref(job.link||"#"),location=escapeHtml(job.lieu_principal||"International / Non précisé"),zones=escapeHtml(job.zones_detectees||""),kind=job.type==="FREELANCE"?"FREELANCE":"EMPLOI / CDI",adem=job.adem_label?`<span class="adem-badge">${escapeHtml(job.adem_label)}</span>`:"",fit=Number(job.cv_match_percent||0),fitBadge=job.archived?"":`<span class="cv-fit" title="${escapeHtml(job.cv_match_reasons||"Correspondance calculée sur le CV")}">CV ${fit}%</span>`,category=job.source_category||"Employeur direct",sourceBadge=category.includes("Agence")||category.includes("Cabinet")||category==="LinkedIn"?`<span class="source-category">${escapeHtml(category)}</span>`:"",application=state.applications[job.id]?.status||"À examiner",updated=state.applications[job.id]?.updated_at,statusDate=updated?`<small class="application-updated">Suivi modifié ${escapeHtml(new Date(updated).toLocaleDateString("fr-FR"))}</small>`:"",statuses=["À examiner","Favori","Candidature préparée","Candidature envoyée","Entretien","Refus"];
 return `<article class="job-row"><div class="job-main"><a class="job-title" href="${link}" target="_blank" rel="noopener noreferrer">${title}</a><span class="job-source">${source}</span>${fitBadge}${job.fast_track_label?`<span class="fast-track-badge">⚡ FAST-TRACK (&lt; 24 h)</span>`:""}${job.freshness_tag?`<span class="freshness-badge">${escapeHtml(job.freshness_tag)}</span>`:""}${sourceBadge}${adem}${statusDate}</div><div class="job-location">${location}<span class="job-zones">${zones}</span></div><span class="job-kind ${kind==="FREELANCE"?"freelance":""}">${kind}</span><span class="score" aria-label="Score de priorité ${escapeHtml(job.score)}">${escapeHtml(job.score||0)}</span><div class="row-actions"><select class="application-status" data-job-id="${escapeHtml(job.id)}" aria-label="Statut de candidature pour ${title}">${statuses.map(s=>`<option${s===application?" selected":""}>${s}</option>`).join("")}</select><button class="pack-action" data-job-id="${escapeHtml(job.id)}" type="button" title="Préparer le dossier complet">Pack</button><button class="icon-action draft-action" data-index="${index}" aria-label="Préparer un message pour ${title}" title="Préparer un message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></button><a class="icon-action" href="${link}" target="_blank" rel="noopener noreferrer" aria-label="Ouvrir l'offre ${title}" title="Ouvrir l'offre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></a></div></article>`}
 function bindJobActions(container,jobs){container.querySelectorAll(".draft-action").forEach(button=>button.addEventListener("click",()=>openDraft(jobs[Number(button.dataset.index)])));container.querySelectorAll(".application-status").forEach(select=>select.addEventListener("change",async()=>{try{const response=await fetch("/api/applications",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({job_id:select.dataset.jobId,status:select.value})});if(!response.ok)throw Error();state.applications=(await response.json()).applications;showNotice("Statut de candidature enregistré.");renderApplications();if(state.view==="overview")renderOverview();if(state.view==="opportunities")renderJobs()}catch{showNotice("Impossible d’enregistrer le statut. Vérifiez les permissions du dossier.",true)}}))}
 function filteredJobs(){const q=$("#search-input").value.trim().toLocaleLowerCase("fr"),loc=$("#location-filter").value,type=$("#type-filter").value,category=$("#category-filter").value,score=Number($("#score-filter").value||0),match=Number($("#match-filter").value||70);
@@ -68,7 +68,18 @@ renderJobs()}
 function localDateIso(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0")}
 function followupDate(record){if(record.next_followup_date)return record.next_followup_date;const value=String(record.updated_at||"").slice(0,10);if(!value)return "";const date=new Date(value+"T12:00:00");let days=0;while(days<5){date.setDate(date.getDate()+1);if(date.getDay()!==0&&date.getDay()!==6)days++}return localDateIso(date)}
 function isFollowupDue(record){if(!["Candidature préparée","Candidature envoyée"].includes(record.status))return false;const due=followupDate(record);return Boolean(due&&due<=localDateIso(new Date()))}
-function renderApplications(){const stages=["Favori","Candidature préparée","Candidature envoyée","Entretien","Refus"],allTracked=sortedJobs().filter(job=>state.applications[job.id]&&stages.includes(state.applications[job.id].status)),filter=$("#application-filter").value;
+function trackedJob(id) {
+  const job = state.jobs.find(item => item.id === id);
+  const record = state.applications[id];
+  return job || (record && {id, archived: true, title: record.title || "Candidature importée",
+    link: record.link, source: record.source || "Suivi local"});
+}
+function renderApplications(){
+const stages=["Favori","Candidature préparée","Candidature envoyée","Entretien","Refus"];
+const available = new Set(state.jobs.map(job => job.id));
+const allTracked = [...sortedJobs(), ...Object.keys(state.applications).filter(id => !available.has(id)).map(trackedJob)]
+  .filter(job => stages.includes(state.applications[job.id]?.status));
+const filter=$("#application-filter").value;
 const due=allTracked.filter(job=>isFollowupDue(state.applications[job.id]));
 const tracked=allTracked.filter(job=>{const record=state.applications[job.id];if(filter==="due")return isFollowupDue(record);if(filter==="freelance")return job.type==="FREELANCE";if(filter==="lux")return (job.zones_detectees||"").includes("Luxembourg")||Boolean(job.adem_label);if(filter==="agency")return /agence|cabinet|esn/i.test(job.source_category||"");return true});
 const counts=Object.fromEntries(stages.map(s=>[s,allTracked.filter(j=>state.applications[j.id].status===s).length]));
@@ -76,7 +87,7 @@ $("#application-nav-count").textContent=allTracked.length;
 $("#application-metrics").innerHTML=stages.slice(0,4).map(s=>`<div class="application-metric"><strong>${counts[s]}</strong><span>${escapeHtml(s)}</span></div>`).join("")+`<div class="application-metric ${due.length?"followup-metric-due":""}"><strong>${due.length}</strong><span>À relancer</span></div>`;
 $("#application-list").innerHTML=tracked.length?stages.map(stage=>{const group=tracked.filter(j=>state.applications[j.id].status===stage);return `<section class="application-group"><header><h3>${escapeHtml(stage)}</h3><span>${group.length}</span></header><div class="opportunity-list">${group.length?group.map(jobMarkup).join(""):`<p class="application-empty">Aucune offre dans cette étape.</p>`}</div></section>`}).join(""):`<div class="empty-state">${filter==="due"?"Aucune relance arrivée à échéance.":"Aucune candidature dans ce filtre."}<br><button class="text-button pipeline-go" type="button">Voir les opportunités →</button></div>`;
 $("#application-list .pipeline-go")?.addEventListener("click",()=>setView("opportunities"));
-for(const stage of stages){const group=tracked.filter(j=>state.applications[j.id].status===stage),container=$("#application-list .application-group:nth-child("+(stages.indexOf(stage)+1)+")");bindJobActions(container,group);
+for(const stage of stages){const group=tracked.filter(j=>state.applications[j.id].status===stage),container=$("#application-list .application-group:nth-child("+(stages.indexOf(stage)+1)+")");if(!container)continue;bindJobActions(container,group);
 container?.querySelectorAll(".job-row").forEach((row,index)=>{const job=group[index],record=state.applications[job.id];if(!["Candidature préparée","Candidature envoyée"].includes(record.status))return;const button=document.createElement("button");button.type="button";button.className="followup-action"+(isFollowupDue(record)?" due":"");button.dataset.jobId=job.id;button.textContent=isFollowupDue(record)?"À relancer":"Préparer relance";button.title="Générer un brouillon de relance";row.querySelector(".row-actions")?.prepend(button)})}}
 function renderReports(){const list=$("#report-list");
 list.innerHTML=state.reports.length?state.reports.map(r=>`<div class="report-row"><span class="file-mark" aria-hidden="true">${escapeHtml(r.kind)}</span><div class="report-name">${escapeHtml(r.name)}</div><span class="report-meta">${escapeHtml(r.modified)} · ${escapeHtml(r.size)}</span><a class="download-link" href="/reports/${encodeURIComponent(r.name)}">Télécharger</a></div>`).join(""):`<div class="empty-state">Aucun rapport disponible pour le moment.</div>`}
@@ -96,6 +107,7 @@ const active=state.sources.filter(s=>s.active).length;
 $("#source-summary").innerHTML="<div><strong>"+state.sources.length+"</strong><span>portails référencés</span></div><div><strong>"+active+"</strong><span>connecteurs configurés</span></div><div><strong>"+(state.status.rss||0)+"</strong><span>flux RSS</span></div><div><strong>"+(state.status.apis||0)+"</strong><span>APIs agrégateurs</span></div><div><strong>"+(state.status.ats||0)+"</strong><span>boards ATS au prochain scan</span></div><div><strong>"+(state.status.luxembourg_ats||0)+"</strong><span>boards ATS priorisés Luxembourg</span></div><div><strong>"+(state.status.html||0)+"</strong><span>cibles HTML configurées</span></div>";
 fetch("/api/linkedin-searches").then(response=>response.json()).then(data=>{$("#linkedin-search-list").innerHTML=(data.searches||[]).slice(0,28).map(item=>`<a href="${escapeHtml(safeHref(item.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.term)} · ${escapeHtml(item.location)}</a>`).join("")}).catch(()=>{})}
 function openDraft(job){if(!job)return;activeFollowupJob=null;$("#save-followup").hidden=true;$("#mark-followup-sent").hidden=true;
+$("#followup-date-field").hidden=true;$("#save-followup-date").hidden=true;
 const subject=job.email_subject||`Candidature — ${job.title}`;
 const profile=state.profile;
 const signature=[profile.name,profile.phone,profile.email,profile.linkedin,profile.github,profile.website].filter(Boolean).join("\n");
@@ -110,9 +122,12 @@ const update=()=>{$("#mailto-link").href=`mailto:${encodeURIComponent($("#draft-
 ["#draft-to","#draft-subject","#draft-body"].forEach(sel=>$(sel).oninput=update);
 update();
 $("#draft-dialog").showModal()}
-function openFollowup(job){if(!job)return;activeFollowupJob=job;const record=state.applications[job.id]||{},contact=record.recruiter_contact||{},skills=(job.cv_match_skills||"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,3).join(", ")||"mon expérience en développement web et APIs",adem=job.adem_label&&String(job.zones_detectees||"").includes("Luxembourg")?" La procédure accélérée ADEM peut être une piste à vérifier avec l’employeur pour un poste luxembourgeois en métier en pénurie.":"";
-const body=record.followup_draft||("Bonjour"+(contact.name?" "+contact.name:"")+",\n\nJe me permets de revenir vers vous au sujet du poste « "+job.title+" » chez "+(job.company||job.source)+". Je reste intéressé par cette opportunité; mon expérience en "+skills+" pourrait contribuer aux besoins de l’équipe. Je serais disponible pour échanger et répondre à vos questions."+adem+"\n\nMerci pour votre temps.\n\nCordialement,\n"+(state.profile.name||"[Votre nom]"));
+function openFollowup(job){if(!job)return;activeFollowupJob=job;const record=state.applications[job.id]||{},contact=record.recruiter_contact||{},skills=(job.cv_match_skills||"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,3).join(", ")||"développement web et APIs",adem=job.adem_label&&String(job.zones_detectees||"").includes("Luxembourg")?" La procédure accélérée ADEM peut être une piste à vérifier avec l’employeur pour un poste luxembourgeois en métier en pénurie.":"";
+const company=job.company||(!job.archived&&job.source)||"";
+const body=record.followup_draft||("Bonjour"+(contact.name?" "+contact.name:"")+",\n\nJe me permets de revenir vers vous au sujet du poste « "+job.title+" »"+(company?" chez "+company:"")+". Je reste intéressé par cette opportunité; mon expérience en "+skills+" pourrait contribuer aux besoins de l’équipe. Je serais disponible pour échanger et répondre à vos questions."+adem+"\n\nMerci pour votre temps.\n\nCordialement,\n"+(state.profile.name||"[Votre nom]"));
 $("#draft-to").value=contact.email||"";$("#draft-subject").value="Suivi de candidature — "+job.title;$("#draft-body").value=body;$("#cv-download").hidden=true;$("#save-followup").hidden=false;$("#mark-followup-sent").hidden=false;
+$("#followup-date").value=followupDate(record);
+$("#followup-date-field").hidden=false;$("#save-followup-date").hidden=false;
 const update=()=>{$("#mailto-link").href="mailto:"+encodeURIComponent($("#draft-to").value.trim())+"?subject="+encodeURIComponent($("#draft-subject").value)+"&body="+encodeURIComponent($("#draft-body").value)};["#draft-to","#draft-subject","#draft-body"].forEach(sel=>$(sel).oninput=update);update();$("#draft-dialog").showModal()}
 let activePackJob=null;
 async function openPack(job){if(!job)return;
@@ -181,7 +196,7 @@ async function startProspectScan(){const button=$("#prospect-scan-button"),count
 try{const response=await fetch("/api/prospects/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({country_code:country})}),data=await response.json();if(!response.ok)throw Error(data.message||"Le scan n’a pas pu démarrer.");showNotice(data.message||"Scan prospects démarré.");
 const poll=async()=>{const status=await fetch("/api/status").then(r=>r.json());if(status.running){setTimeout(poll,2500)}else{button.disabled=false;button.querySelector("span").textContent="Scanner les entreprises";await loadData();if(status.last_status!=="Terminé")showNotice(status.last_output||"Le scan prospects a échoué.",true);else showNotice("Scan terminé. Vérifie les entreprises marquées sans site référencé.")}};setTimeout(poll,1800)
 }catch(error){button.disabled=false;button.querySelector("span").textContent="Scanner les entreprises";showNotice(error.message,true)}}
-document.addEventListener("click",event=>{const button=event.target.closest(".pack-action");if(button){openPack(state.jobs.find(job=>job.id===button.dataset.jobId));return}const followup=event.target.closest(".followup-action");if(followup)openFollowup(state.jobs.find(job=>job.id===followup.dataset.jobId))});
+document.addEventListener("click",event=>{const button=event.target.closest(".pack-action");if(button){openPack(trackedJob(button.dataset.jobId));return}const followup=event.target.closest(".followup-action");if(followup)openFollowup(trackedJob(followup.dataset.jobId))});
 $("#save-pack").addEventListener("click",async()=>{if(!activePackJob)return;const files={};$("#pack-documents").querySelectorAll("textarea[data-pack-file]").forEach(area=>files[area.dataset.packFile]=area.value);const recruiter_contact={name:$("#recruiter-name").value,role:$("#recruiter-role").value,email:$("#recruiter-email").value,channel:$("#recruiter-channel").value,last_contact:$("#recruiter-last-contact").value},notes=$("#application-notes").value;try{const response=await fetch("/api/packs/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({job_id:activePackJob.id,files,recruiter_contact,notes})});if(!response.ok)throw Error();state.applications=(await response.json()).applications;showNotice("Modifications et contact enregistrés dans le suivi.");}catch{showNotice("Impossible d’enregistrer les modifications du pack.",true)}});
 $("#save-followup").addEventListener("click",async()=>{if(!activeFollowupJob)return;try{const response=await fetch("/api/applications",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save_followup_draft",job_id:activeFollowupJob.id,followup_draft:$("#draft-body").value})});if(!response.ok)throw Error();state.applications=(await response.json()).applications;showNotice("Brouillon de relance enregistré.");}catch{showNotice("Impossible d’enregistrer le brouillon.",true)}});
 $("#mark-followup-sent").addEventListener("click",async()=>{if(!activeFollowupJob)return;try{const response=await fetch("/api/applications",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"mark_followup_sent",job_id:activeFollowupJob.id})});if(!response.ok)throw Error();state.applications=(await response.json()).applications;$("#draft-dialog").close();renderApplications();showNotice("Relance enregistrée; prochaine vérification dans cinq jours ouvrés.");}catch{showNotice("Impossible d’enregistrer la relance.",true)}});
@@ -191,6 +206,93 @@ document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=
 "#search-input","#location-filter","#type-filter","#category-filter","#match-filter","#score-filter"
 ].forEach(s=>$(s).addEventListener("input",renderJobs));
 $("#application-filter").addEventListener("input",renderApplications);
+$("#save-followup-date").addEventListener("click", async () => {
+  const date = $("#followup-date").value;
+  if (!activeFollowupJob || !date) {
+    showNotice("Choisissez une date de relance.", true);
+    return;
+  }
+  try {
+    const response = await fetch("/api/applications", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({action: "set_followup_date", job_id: activeFollowupJob.id, next_followup_date: date})
+    });
+    if (!response.ok) throw Error();
+    state.applications = (await response.json()).applications;
+    $("#draft-dialog").close();
+    renderApplications();
+    showNotice("Nouvelle date de relance enregistrée.");
+  } catch {
+    showNotice("Impossible d’enregistrer la date de relance.", true);
+  }
+});
+
+const backupDialog = $("#backup-dialog");
+const backupInputs = [$("#backup-password"), $("#backup-file")];
+const backupButtons = [$("#backup-export"), $("#backup-preview"), $("#backup-restore")];
+const backupStatus = $("#backup-status");
+function resetBackupPreview() {
+  $("#backup-restore").hidden = true;
+  backupStatus.textContent = "";
+}
+$("#open-backup").addEventListener("click", () => backupDialog.showModal());
+backupDialog.addEventListener("close", () => {
+  backupInputs.forEach(input => input.value = "");
+  resetBackupPreview();
+});
+backupInputs.forEach(input => input.addEventListener("input", resetBackupPreview));
+
+function readBackupArchive(file) {
+  if (!file || file.size > 16 * 1024 * 1024) {
+    return Promise.reject(Error("Sélectionnez une sauvegarde de 16 Mio au maximum."));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+    reader.onerror = () => reject(Error("Lecture du fichier impossible."));
+    reader.readAsDataURL(file);
+  });
+}
+async function backupAction(action) {
+  const [password, file] = backupInputs;
+  if (!password.reportValidity()) return;
+  resetBackupPreview();
+  backupStatus.textContent = "Traitement en cours…";
+  [...backupInputs, ...backupButtons].forEach(control => control.disabled = true);
+  try {
+    const payload = {password: password.value};
+    if (action !== "export") payload.archive = await readBackupArchive(file.files[0]);
+    const response = await fetch("/api/backup/" + action, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+    });
+    if (!response.ok) throw Error((await response.json()).message);
+    if (action === "export") {
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "job-hunter.jhbackup";
+      backupDialog.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      backupStatus.textContent = "Sauvegarde chiffrée téléchargée.";
+    } else {
+      const result = await response.json();
+      const verb = action === "preview" ? "à ajouter" : "ajoutée(s)";
+      backupStatus.textContent = `${result.new} candidature(s) ${verb}. ${result.kept} déjà présente(s) et conservée(s).`;
+      $("#backup-restore").hidden = action !== "preview" || result.new === 0;
+      if (action === "restore") await loadData();
+    }
+  } catch (error) {
+    backupStatus.textContent = error.message || "Opération impossible.";
+  } finally {
+    [...backupInputs, ...backupButtons].forEach(control => control.disabled = false);
+    if (!backupDialog.open) resetBackupPreview();
+  }
+}
+for (const [index, action] of ["export", "preview", "restore"].entries()) {
+  backupButtons[index].addEventListener("click", () => backupAction(action));
+}
 $("#clear-filters").addEventListener("click",()=>{$("#filter-form").reset();
 renderJobs()});
 $("#run-button").addEventListener("click",startRun);

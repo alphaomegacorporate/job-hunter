@@ -56,6 +56,8 @@
             <option value="">Toutes les candidatures</option><option value="due">À relancer</option><option value="freelance">Freelance</option><option value="lux">Luxembourg / ADEM</option><option value="agency">Agences &amp; ESN</option>
           </select></label>
           <a class="secondary-button" href="/applications.csv">Exporter le suivi CSV</a>
+          <a class="secondary-button" href="/applications.ics">Exporter les relances</a>
+          <button id="open-backup" class="secondary-button" type="button">Sauvegarde chiffrée</button>
         </div>
         <div id="application-list" class="application-list"></div>
       </section>
@@ -91,6 +93,7 @@
       <section id="reports-view" class="view" aria-labelledby="reports-heading">
         <div class="section-heading"><div><p class="eyebrow">VOS EXPORTS</p><h2 id="reports-heading">Rapports</h2><p class="subhead">Les derniers fichiers générés par votre veille.</p></div></div>
         <div id="report-list" class="report-list"></div>
+        <p><a class="secondary-button" href="/diagnostic.json">Télécharger le diagnostic technique</a></p>
       </section>
 
       <section id="sources-view" class="view" aria-labelledby="sources-heading">
@@ -111,8 +114,23 @@
     <label>Destinataire<input id="draft-to" type="text" placeholder="Adresse email de recrutement"></label>
     <label>Objet<input id="draft-subject" type="text"></label>
     <label>Message<textarea id="draft-body" rows="9"></textarea></label>
+    <label id="followup-date-field" hidden>Prochaine relance<input id="followup-date" type="date"></label>
+    <button id="save-followup-date" class="secondary-button" type="button" hidden>Enregistrer la date</button>
     <div class="dialog-actions"><a id="cv-download" class="secondary-button" href="/profile/cv" hidden>Télécharger mon CV</a><button id="copy-draft" class="secondary-button" type="button">Copier le message</button><button id="save-followup" class="secondary-button" type="button" hidden>Enregistrer le brouillon</button><button id="mark-followup-sent" class="secondary-button" type="button" hidden>Marquer la relance envoyée</button><a id="mailto-link" class="primary-button" href="#">Ouvrir dans votre messagerie</a></div>
     <p class="dialog-hint">Télécharge ton CV puis joins-le dans ta messagerie. Vérifie et personnalise le brouillon avant l’envoi.</p>
+  </dialog>
+  <dialog id="backup-dialog" class="draft-dialog" aria-labelledby="backup-title">
+    <form method="dialog" class="dialog-close-row"><button class="close-button" aria-label="Fermer">×</button></form>
+    <h2 id="backup-title">Sauvegarde des candidatures</h2>
+    <p class="dialog-hint">Le fichier chiffré contient le suivi et les packs. La restauration ajoute les candidatures manquantes et conserve celles de ce poste.</p>
+    <label>Phrase secrète<input id="backup-password" type="password" autocomplete="off" minlength="8" maxlength="256" required></label>
+    <label>Fichier à restaurer<input id="backup-file" type="file" accept=".jhbackup"></label>
+    <div class="dialog-actions">
+      <button id="backup-export" class="primary-button" type="button">Télécharger la sauvegarde</button>
+      <button id="backup-preview" class="secondary-button" type="button">Prévisualiser la restauration</button>
+      <button id="backup-restore" class="secondary-button" type="button" hidden>Ajouter les candidatures</button>
+    </div>
+    <p id="backup-status" role="status" aria-live="polite"></p>
   </dialog>
   <dialog id="pack-dialog" class="draft-dialog pack-dialog">
     <form method="dialog" class="dialog-close-row"><button class="close-button" aria-label="Fermer">×</button></form>

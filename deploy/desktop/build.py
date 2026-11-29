@@ -91,7 +91,7 @@ def linux_installer(app: Path, work: Path, out: Path, version: str, arch: str) -
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default=ROOT / "dist" / "desktop", type=Path)
-    parser.add_argument("--version", default="0.1.0")
+    parser.add_argument("--version", default="0.1.1")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         parser.error("--version doit utiliser le format majeur.mineur.correctif")

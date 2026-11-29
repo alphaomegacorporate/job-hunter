@@ -13,6 +13,7 @@ from pathlib import Path
 
 import config
 from .collectors import collect_all, lookup_public_contact
+from . import application_store
 from .application_pack import load_job, prepare_pack
 from .followups import due_followups, add_business_days
 from .normalize import job_id, normalize_job, sort_key
@@ -60,25 +61,22 @@ def _save_pending(items: list[dict[str, str]]) -> None:
 
 
 def _read_applications() -> dict:
-    try:
-        data = json.loads(APPLICATIONS.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
-        return {}
+    return application_store.read(APPLICATIONS)
 
 
-def _save_applications(records: dict) -> None:
-    tmp = APPLICATIONS.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, APPLICATIONS)
-
-
-def _mark_reminders_sent(records: dict, due: list[tuple[str, dict]]) -> None:
+def _mark_reminders_sent(due: list[tuple[str, dict]]) -> None:
     today = datetime.now().date().isoformat()
-    for ident, _record in due:
-        if ident in records:
-            records[ident]["last_followup_reminder_date"] = today
-    _save_applications(records)
+    with application_store.lock(APPLICATIONS):
+        records = application_store.read(APPLICATIONS, strict=True)
+        changed = False
+        for ident, expected in due:
+            record = records.get(ident)
+            if record and all(record.get(field) == expected.get(field) for field in
+                              ("status", "next_followup_date", "last_followup_sent_at")):
+                record["last_followup_reminder_date"] = today
+                changed = True
+        if changed:
+            application_store.write(APPLICATIONS, records)
 
 
 def retry_pending() -> bool:
@@ -196,6 +194,21 @@ def synthetic_jobs() -> list[dict]:
 
 
 def run(args: argparse.Namespace) -> int:
+    if source := getattr(args, "import_applications", None):
+        from .backup import merge, portable_records
+
+        try:
+            if not source.is_file() or source.resolve() == APPLICATIONS.resolve():
+                raise ValueError("Sélectionnez un autre fichier applications.json existant.")
+            packs = args.packs_from or source.parent / "packs"
+            original = application_store.read(source, strict=True)
+            result = merge(APPLICATIONS, portable_records(original, packs), apply=args.apply)
+        except (OSError, ValueError) as exc:
+            LOG.error("Import impossible : %s", exc)
+            return 1
+        print(f"{result['new']} candidature(s) à importer, {result['kept']} déjà présente(s)."
+              if not args.apply else f"{result['new']} candidature(s) importée(s), {result['kept']} conservée(s).")
+        return 0
     if getattr(args, "prospect_stats", False):
         from .prospecting import prospect_stats
         print(json.dumps(prospect_stats(), ensure_ascii=False, indent=2))
@@ -321,12 +334,12 @@ def run(args: argparse.Namespace) -> int:
                 LOG.error("Rapports enregistrés et notification mise en file d'attente pour la prochaine exécution.")
                 return 2
             if reminders:
-                _mark_reminders_sent(applications, reminders)
+                _mark_reminders_sent(reminders)
     elif reminders and telegram_enabled:
         lines = "\n".join(f"• {record.get('title', ident)} · {record.get('next_followup_date', '')}\n{record.get('link', '')}" for ident, record in reminders)
         message = "⏰ Relances de candidatures à effectuer aujourd’hui\n\n" + lines
         if send_message(message):
-            _mark_reminders_sent(applications, reminders)
+            _mark_reminders_sent(reminders)
         else:
             LOG.warning("Rappel Telegram non envoyé; il sera proposé à la prochaine exécution.")
     elif not args.quiet:
@@ -346,12 +359,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prepare-pack", metavar="JOB_ID", help="génère les fichiers de préparation pour une offre du CSV maître")
     parser.add_argument("--refresh-ats-catalog", action="store_true", help="télécharge le répertoire public de boards ATS (une fois, à renouveler périodiquement)")
     parser.add_argument("--ats-catalog-status", action="store_true", help="affiche la taille du catalogue ATS local et les priorités actives")
+    parser.add_argument("--import-applications", type=Path, metavar="FICHIER", help="prévisualise l'import de candidatures existantes")
+    parser.add_argument("--packs-from", type=Path, metavar="DOSSIER", help="dossier des packs liés aux candidatures importées")
+    parser.add_argument("--apply", action="store_true", help="confirme l'import après prévisualisation")
     prospect_group = parser.add_mutually_exclusive_group()
     prospect_group.add_argument("--prospect-scan", action="store_true", help="collecte et qualifie des prospects d’entreprises dans les pays configurés")
     prospect_group.add_argument("--prospect-digest", action="store_true", help="envoie au maximum cinq prospects qualifiés dans un digest Telegram journalier")
     prospect_group.add_argument("--prospect-stats", action="store_true", help="affiche l’état et le quota de la prospection")
     parser.add_argument("--prospect-country", help="limite --prospect-scan à un code ISO configuré (ex. LU, BE, FR)")
     args = parser.parse_args(argv)
+    if (args.apply or args.packs_from) and not args.import_applications:
+        parser.error("--apply et --packs-from nécessitent --import-applications")
     if args.cleanup_days is not None and args.cleanup_days < 0:
         parser.error("--cleanup-days doit être positif ou nul")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

@@ -118,6 +118,9 @@ def check_dashboard(binary: Path, profile: Path, env: dict[str, str]) -> None:
             assert request(pack["downloads"]["pitch_et_lettre.md"])
             assert next((profile / "packs").glob("*/pitch_et_lettre.md")).is_file()
             assert (profile / "applications.json").is_file()
+            if "Sauvegarde chiffrée".encode("utf-8") in request("/"):
+                archive = request("/api/backup/export", {"password": "Secret de test du paquet"})
+                assert archive.startswith(b"JobHunter Backup 1\n")
         finally:
             dashboard.terminate()
             try:

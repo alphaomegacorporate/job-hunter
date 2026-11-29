@@ -26,6 +26,10 @@ Les champs `CANDIDATE_*` personnalisent les brouillons. Si vous configurez `CAND
 
 ## Utilisation
 
+Depuis **Candidatures**, ouvrez **Sauvegarde chiffrée** pour télécharger une archive du suivi et des packs. Gardez la phrase secrète avec vos sauvegardes. Après prévisualisation, la restauration ajoute les candidatures manquantes et conserve les fiches locales qui ont le même identifiant. L'archive contient le suivi et les documents de candidature. Les CV, les réglages Telegram et l'historique des offres font l'objet de sauvegardes séparées.
+
+Modifiez l'échéance depuis **Préparer relance** et téléchargez le calendrier `.ics` des relances depuis **Candidatures**. Depuis **Rapports**, vous pouvez télécharger un diagnostic technique à joindre à un signalement. Pour un accès via un proxy, indiquez les noms d'hôtes de confiance dans `JOBHUNTER_ALLOWED_HOSTS`.
+
 ```bash
 source venv/bin/activate
 python job_hunter.py --dry-run

@@ -449,10 +449,11 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    LOG.info("Job Hunter prêt : http://%s:%s", args.host, args.port)
+    url = f"http://{args.host}:{server.server_port}"
+    LOG.info("Job Hunter prêt : %s", url)
     if not args.no_browser:
         import webbrowser
-        webbrowser.open(f"http://{args.host}:{args.port}")
+        webbrowser.open(url)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()

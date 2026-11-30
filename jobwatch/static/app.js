@@ -323,6 +323,9 @@ const conferenceMessage = message => { $("#conference-status").textContent = mes
 const conferenceLabels = {new: "À examiner", saved: "À préparer", submitted: "Envoyée", dismissed: "Écarté"};
 const conferenceDate = value => new Intl.DateTimeFormat("fr-FR", {dateStyle: "medium", timeZone: "UTC"}).format(new Date(value));
 const conferenceSearchText = value => value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+const conferenceFields = ["title", "kind", "url", "deadline", "event_date", "location", "region", "attendance", "languages"];
+const conferenceFormat = {onsite: "Présentiel", remote: "À distance", hybrid: "Hybride"};
+const conferenceLanguages = new Intl.DisplayNames(["fr"], {type: "language"});
 
 async function conferenceRequest(path = "", payload) {
   const response = await fetch("/api/conferences" + path, payload === undefined ? {} : {
@@ -336,9 +339,15 @@ async function conferenceRequest(path = "", payload) {
 function renderConferences() {
   const kind = $("#conference-kind").value;
   const filter = $("#conference-filter").value;
+  const access = $("#conference-access").value;
+  const language = $("#conference-language").value;
   const query = conferenceSearchText($("#conference-search").value.trim());
   const rows = conferenceData.conferences.filter(row => {
     if (kind && row.kind !== kind) return false;
+    if (access === "remote" && !["remote", "hybrid"].includes(row.attendance)) return false;
+    if (access === "cameroon" && row.region !== "cameroon") return false;
+    if (access === "africa" && !["cameroon", "africa"].includes(row.region)) return false;
+    if (language && !row.languages.split(",").includes(language)) return false;
     if (filter === "current" && (!["new", "saved"].includes(row.status) ||
         ((row.deadline || row.event_date) && (row.deadline || row.event_date) < conferenceData.today))) return false;
     if (["saved", "submitted"].includes(filter) && row.status !== filter) return false;
@@ -350,7 +359,7 @@ function renderConferences() {
     const empty = document.createElement("p");
     empty.className = "empty-state";
     empty.textContent = conferenceData.conferences.length
-      ? "Aucun appel ne correspond à ces filtres."
+      ? "Aucun appel ne correspond à ces filtres. Essaie une autre zone ou toutes les langues."
       : "Aucun appel enregistré. Actualise la veille ou ajoute un lien d’organisateur.";
     conferenceList.append(empty);
     return;
@@ -363,11 +372,15 @@ function renderConferences() {
       ? (row.deadline < conferenceData.today ? "Échéance passée · " : "Date limite · ") + conferenceDate(row.deadline)
       : "Date limite à vérifier";
     const context = [row.location, row.event_date && conferenceDate(row.event_date), row.topic].filter(Boolean).join(" · ");
+    const languages = row.languages.split(",").filter(Boolean).map(code => conferenceLanguages.of(code)).join(", ");
+    const details = [conferenceFormat[row.attendance] || "Format à vérifier", languages || "Langue à vérifier"];
     const kindLabel = row.kind === "pitch" ? "Pitch startup" : "Speaker / CFP";
     card.innerHTML = `<div class="prospect-card-main">
       <div class="prospect-card-title"><div><p class="eyebrow">${kindLabel} · ${escapeHtml(row.source)}</p>
       <h3>${escapeHtml(row.title)}</h3>${context ? `<p class="prospect-location">${escapeHtml(context)}</p>` : ""}</div></div>
+      <div class="prospect-tags">${details.map(detail => `<span class="prospect-status">${escapeHtml(detail)}</span>`).join("")}</div>
       <p><strong>${escapeHtml(deadline)}</strong></p>
+      ${row.note ? `<p class="prospect-reasons">${escapeHtml(row.note)}</p>` : ""}
       <div class="prospect-actions"><a class="secondary-button" target="_blank" rel="noopener noreferrer" href="${escapeHtml(safeHref(row.url))}">Ouvrir l’appel</a>
       <button class="text-button" type="button">Modifier les informations</button>
       <label class="conference-field">Suivi <select>${Object.entries(conferenceLabels).map(([key, label]) =>
@@ -388,7 +401,7 @@ function renderConferences() {
       }
     });
     card.querySelector("button").addEventListener("click", () => {
-      for (const key of ["title", "kind", "url", "deadline", "event_date", "location"]) {
+      for (const key of conferenceFields) {
         conferenceForm.elements.namedItem(key).value = row[key] || "";
       }
       conferenceForm.elements.namedItem("kind").disabled = true;
@@ -433,6 +446,8 @@ conferenceScan.addEventListener("click", scanConferences);
 $("#conference-search").addEventListener("input", renderConferences);
 $("#conference-kind").addEventListener("change", renderConferences);
 $("#conference-filter").addEventListener("change", renderConferences);
+$("#conference-access").addEventListener("change", renderConferences);
+$("#conference-language").addEventListener("change", renderConferences);
 function closeConferenceForm() {
   conferenceForm.reset();
   conferenceForm.elements.namedItem("kind").disabled = false;
@@ -460,3 +475,5 @@ conferenceForm.addEventListener("submit", async event => {
     submit.disabled = false;
   }
 });
+
+if (location.hash === "#conferences") setView("conferences");

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
@@ -25,6 +26,21 @@ STATUSES = ("new", "saved", "submitted", "dismissed")
 MAX_DOWNLOAD = 2 * 1024 * 1024
 NAIROBI_SPEAKER = "https://www.africatechsummit.com/nairobi/call-for-speakers/"
 NAIROBI_PITCH = "https://www.africatechsummit.com/investment-showcase/"
+REGIONS = ("cameroon", "africa", "international")
+FORMATS = ("onsite", "remote", "hybrid")
+CAMEROON_CITIES = {"douala", "yaounde", "bafoussam", "bamenda", "buea", "garoua", "maroua", "kribi"}
+AFRICAN_COUNTRIES = frozenset("""
+algeria|algerie|angola|benin|botswana|burkina faso|burundi|cabo verde|cap vert|cape verde|
+central african republic|republique centrafricaine|chad|tchad|comoros|comores|congo|dr congo|
+democratic republic of the congo|republique democratique du congo|republic of the congo|
+cote divoire|ivory coast|djibouti|egypt|egypte|equatorial guinea|guinee equatoriale|eritrea|
+eswatini|ethiopia|ethiopie|gabon|gambia|gambie|ghana|guinea|guinee|guinea bissau|guinee bissau|
+kenya|lesotho|liberia|libya|libye|madagascar|malawi|mali|mauritania|mauritanie|mauritius|
+maurice|morocco|maroc|mozambique|namibia|namibie|niger|nigeria|rwanda|sao tome and principe|
+sao tome et principe|senegal|seychelles|sierra leone|somalia|somalie|south africa|afrique du sud|
+south sudan|soudan du sud|sudan|soudan|tanzania|tanzanie|togo|tunisia|tunisie|uganda|ouganda|
+zambia|zambie|zimbabwe
+""".replace("\n", "").split("|"))
 
 
 @dataclass(frozen=True)
@@ -37,6 +53,69 @@ class Call:
     event_date: str = ""
     location: str = ""
     topic: str = ""
+    region: str = ""
+    attendance: str = ""
+    languages: str = ""
+    note: str = ""
+
+
+def curated_calls(year: int) -> list[Call]:
+    if year != 2027:
+        return []
+    return [
+        Call("https://womeninaicameroon.org/icia-2027/startups?lang=fr",
+             "ICIA 2027 · Week-end startups innovantes", "pitch", "Women in AI Cameroon",
+             "2027-02-13", "2027-02-20", "Yaoundé, Cameroun", "startup, innovation",
+             region="cameroon", attendance="hybrid",
+             note="Formulaire accessible depuis le site en français. Sélection nationale à Yaoundé ou en ligne. Finale startup en Indonésie."),
+        Call("https://chaireunesco-aptd.org/3e-colloque-international-pluridisciplinaire-sur-le-theme-jeunesse-et-futurs-du-developpement-du-continent-africain/",
+             "Jeunesse et futurs du développement du continent africain", "speaker", "Chaire UNESCO de Prospective",
+             "2027-01-31", "2027-05-17", "Bouaké, Côte d’Ivoire", "transformation numérique, jeunesse",
+             region="africa", attendance="hybrid", languages="fr,en",
+             note="Communication scientifique ; résumé demandé dans les deux langues. Frais applicables aussi en ligne."),
+        Call("https://www.elearning-africa.com/conference2027/FR/programme_themes",
+             "eLearning Africa 2027 · Appel à propositions", "speaker", "eLearning Africa",
+             "2026-12-18", "2027-05-26", "Lomé, Togo", "edtech, IA, formation",
+             region="africa", attendance="onsite", languages="fr,en",
+             note="Vol, hébergement et inscription à financer par les intervenants."),
+        Call("https://vc4a.com/blue-invest/blueinvest-africa-2027/?lang=fr",
+             "BlueInvest Africa 2027 · Pitch investisseurs", "pitch", "BlueInvest Africa / VC4A",
+             "2026-12-31", location="Luanda, Angola", topic="économie bleue, investissement",
+             region="africa", attendance="onsite", languages="fr,en",
+             note="Pour les entreprises africaines enregistrées dont le projet relève de l’économie bleue."),
+        Call("https://atexpoafrica.com/at-spark-africa/",
+             "AT SPARK AFRICA 2027 · Concours de startups", "pitch", "AT EXPO AFRICA",
+             "2027-01-31", "2027-06-03", "Dakar, Sénégal", "technologies d’assistance, startup",
+             region="africa", attendance="onsite",
+             note="Dispositif ouvert aux jeunes entreprises africaines du secteur. Langue du pitch à vérifier."),
+        Call("https://devoxx.fr/presenter",
+             "Devoxx France 2027 · Appel à présentations", "speaker", "Devoxx France",
+             "2027-01-10", "2027-04-07", "Paris, France", "développement, architecture",
+             region="international", attendance="onsite", languages="fr,en"),
+        Call(NAIROBI_SPEAKER, "Africa Tech Summit Nairobi · Appel à speakers", "speaker", "Africa Tech Summit",
+             event_date="2027-02-10", location="Nairobi, Kenya", topic="fintech, startup, investissement",
+             region="africa", attendance="onsite"),
+        Call(NAIROBI_PITCH, "Africa Tech Summit Nairobi · Investment Showcase", "pitch", "Africa Tech Summit",
+             event_date="2027-02-10", location="Nairobi, Kenya", topic="fintech, startup, investissement",
+             region="africa", attendance="onsite", note="Présence à Nairobi requise pour les startups sélectionnées."),
+    ]
+
+
+def _region(country: str, city: str) -> str:
+    def normalize(value: str) -> str:
+        value = unicodedata.normalize("NFKD", value.replace("-", " ")).encode("ascii", "ignore").decode().casefold()
+        return re.sub(r"[^a-z ]", "", value).strip()
+
+    country = normalize(country)
+    if country in {"cameroun", "cameroon", "cm"} or (not country and normalize(city) in CAMEROON_CITIES):
+        return "cameroon"
+    if country in AFRICAN_COUNTRIES:
+        return "africa"
+    return "international" if country else ""
+
+
+def _languages(value: str) -> str:
+    return ",".join(dict.fromkeys(re.findall(r"(?<![a-z])[a-z]{2}(?![a-z])", value.lower())))[:80]
 
 
 def target_year() -> int:
@@ -86,8 +165,12 @@ def catalog_calls(rows: list, topic: str, year: int) -> list[Call]:
         event_date = _iso(row.get("startDate"))
         if title and url and event_date.startswith(f"{year}-"):
             location = ", ".join(str(row[key]) for key in ("city", "country") if row.get(key))
+            online = row.get("online")
+            attendance = ("hybrid" if location else "remote") if online is True else ("onsite" if online is False else "")
             calls.append(Call(url, title[:250], "speaker", "Confs.tech", _iso(row.get("cfpEndDate")),
-                              event_date, location[:150], topic))
+                              event_date, location[:150], topic,
+                              region=_region(str(row.get("country") or ""), str(row.get("city") or "")),
+                              attendance=attendance, languages=_languages(str(row.get("locales") or ""))))
     return calls
 
 
@@ -144,14 +227,8 @@ def collect(year: int) -> tuple[list[Call], list[str]]:
         except (requests.RequestException, ValueError):
             return [], label
 
-    calls, errors = {}, []
-    if year == 2027:
-        for kind, url, title in (
-            ("speaker", NAIROBI_SPEAKER, "Africa Tech Summit Nairobi · Appel à speakers"),
-            ("pitch", NAIROBI_PITCH, "Africa Tech Summit Nairobi · Investment Showcase"),
-        ):
-            calls[(kind, url)] = Call(url, title, kind, "Africa Tech Summit", event_date="2027-02-10",
-                                      location="Nairobi, Kenya", topic="fintech, startup, investissement")
+    calls = {(row.kind, row.url): row for row in curated_calls(year)}
+    errors = []
     with ThreadPoolExecutor(max_workers=6) as pool:
         for rows, error in pool.map(fetch, sources(year)):
             if error:
@@ -173,9 +250,20 @@ def _db(path: Path) -> sqlite3.Connection:
                 url TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL,
                 deadline TEXT NOT NULL, event_date TEXT NOT NULL, location TEXT NOT NULL,
                 topic TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new',
+                region TEXT NOT NULL DEFAULT '', attendance TEXT NOT NULL DEFAULT '',
+                languages TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
                 notified_deadline TEXT NOT NULL DEFAULT '', PRIMARY KEY (kind, url)
             );
         """)
+        fields = ("region", "attendance", "languages", "note")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(conference_calls)")}
+        if any(field not in columns for field in fields):
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(conference_calls)")}
+                for field in fields:
+                    if field not in columns:
+                        db.execute(f"ALTER TABLE conference_calls ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
     except sqlite3.Error:
         db.close()
         raise
@@ -189,11 +277,17 @@ def database() -> Path:
 def save(calls: list[Call], path: Path) -> None:
     with closing(_db(path)) as db, db:
         db.executemany("""
-            INSERT INTO conference_calls (url, kind, title, source, deadline, event_date, location, topic)
-            VALUES (:url, :kind, :title, :source, :deadline, :event_date, :location, :topic)
+            INSERT INTO conference_calls (url, kind, title, source, deadline, event_date, location, topic,
+                                          region, attendance, languages, note)
+            VALUES (:url, :kind, :title, :source, :deadline, :event_date, :location, :topic,
+                    :region, :attendance, :languages, :note)
             ON CONFLICT(kind, url) DO UPDATE SET title=excluded.title, source=excluded.source,
                 deadline=excluded.deadline, event_date=excluded.event_date,
-                location=excluded.location, topic=COALESCE(NULLIF(excluded.topic, ''), conference_calls.topic)
+                location=excluded.location, topic=COALESCE(NULLIF(excluded.topic, ''), conference_calls.topic),
+                region=COALESCE(NULLIF(excluded.region, ''), conference_calls.region),
+                attendance=COALESCE(NULLIF(excluded.attendance, ''), conference_calls.attendance),
+                languages=COALESCE(NULLIF(excluded.languages, ''), conference_calls.languages),
+                note=COALESCE(NULLIF(excluded.note, ''), conference_calls.note)
             WHERE excluded.source = 'Ajout manuel' OR
                   (conference_calls.source != 'Ajout manuel' AND
                    (excluded.source != 'RSS / Atom' OR conference_calls.source = 'RSS / Atom'))
@@ -210,8 +304,28 @@ def add_manual(path: Path, payload: dict) -> None:
     event_date = _iso(payload.get("event_date"))
     if payload.get("event_date") and not event_date:
         raise ValueError("Date de l’événement invalide.")
+    location = str(payload.get("location", "")).strip()[:150]
+    city, _, country = location.rpartition(",")
+    region = payload.get("region") or _region(country if city else "", city or location)
+    attendance = payload.get("attendance", "")
+    if region not in ("", *REGIONS) or attendance not in ("", *FORMATS):
+        raise ValueError("Zone ou format invalide.")
     save([Call(url, title[:250], kind, "Ajout manuel", deadline, event_date,
-               str(payload.get("location", "")).strip()[:150])], path)
+               location, region=region, attendance=attendance,
+               languages=_languages(str(payload.get("languages", ""))))], path)
+
+
+def _priority(row: dict) -> tuple:
+    region = row["region"]
+    if region == "cameroon":
+        access = 0
+    elif row["attendance"] in {"remote", "hybrid"}:
+        access = 1
+    else:
+        access = {"africa": 2, "international": 3}.get(region, 4)
+    languages = row["languages"].split(",")
+    language = 0 if "fr" in languages else (1 if not row["languages"] else 2)
+    return access, language, row["deadline"] or "9999-12-31", row["title"].casefold()
 
 
 def list_calls(path: Path, year: int) -> list[dict]:
@@ -219,12 +333,12 @@ def list_calls(path: Path, year: int) -> list[dict]:
         return []
     with closing(_db(path)) as db:
         rows = db.execute("""
-            SELECT url, kind, title, source, deadline, event_date, location, topic, status
+            SELECT url, kind, title, source, deadline, event_date, location, topic, status, region,
+                   attendance, languages, note
             FROM conference_calls
             WHERE event_date = '' OR substr(event_date, 1, 4) = ?
-            ORDER BY CASE WHEN deadline = '' THEN 1 ELSE 0 END, deadline, title
         """, (str(year),)).fetchall()
-    return [dict(row) for row in rows]
+    return sorted(map(dict, rows), key=_priority)
 
 
 def set_status(path: Path, kind: str, url: str, status: str) -> bool:

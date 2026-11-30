@@ -1,5 +1,6 @@
 from datetime import date
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -8,6 +9,41 @@ from jobwatch import conferences
 
 
 class ConferenceTests(unittest.TestCase):
+    def test_rank_prioritizes_cameroon_then_remote_then_africa_with_french_first(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "conferences.sqlite3"
+            rows = [
+                ("Paris", "international", "onsite", "fr"),
+                ("Kigali", "africa", "onsite", "en"),
+                ("Bouaké", "africa", "hybrid", "fr,en"),
+                ("Remote", "", "remote", "en"),
+                ("Yaoundé", "cameroon", "onsite", ""),
+                ("Lomé", "africa", "onsite", "fr,en"),
+            ]
+            conferences.save([
+                conferences.Call(f"https://example.org/{index}", name, "speaker", "Test",
+                                 region=region, attendance=attendance, languages=languages)
+                for index, (name, region, attendance, languages) in enumerate(rows)
+            ], path)
+            self.assertEqual([row["title"] for row in conferences.list_calls(path, 2027)],
+                             ["Yaoundé", "Bouaké", "Remote", "Lomé", "Kigali", "Paris"])
+
+    def test_legacy_conference_database_migrates_without_losing_status(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "conferences.sqlite3"
+            db = sqlite3.connect(path)
+            with db:
+                db.executescript("""
+                    CREATE TABLE conference_calls (url TEXT, kind TEXT, title TEXT, source TEXT,
+                        deadline TEXT, event_date TEXT, location TEXT, topic TEXT, status TEXT,
+                        notified_deadline TEXT, PRIMARY KEY (kind, url));
+                    INSERT INTO conference_calls VALUES ('https://example.org/', 'speaker', 'Local',
+                        'Confs.tech', '', '', '', '', 'saved', '');
+                """)
+            db.close()
+            row, = conferences.list_calls(path, 2027)
+            self.assertEqual((row["status"], row["attendance"], row["languages"]), ("saved", "", ""))
+
     def test_catalog_uses_event_year_and_explicit_deadline(self):
         base = {"name": "Web Summit Demo", "startDate": "2027-04-01",
                 "cfpUrl": "https://example.org/apply?edition=2027&utm_campaign=test",

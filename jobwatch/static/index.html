@@ -52,13 +52,15 @@
 
       <section id="conferences-view" class="view" aria-labelledby="conferences-heading">
         <div class="section-heading">
-          <div><h2 id="conferences-heading">Appels à candidatures</h2><p class="subhead">Propose un talk, prépare un pitch ou retrouve une échéance.</p></div>
+          <div><h2 id="conferences-heading">Appels à candidatures</h2><p class="subhead">Cameroun en tête, puis les appels accessibles à distance et les événements en Afrique. Le français est privilégié dans chaque groupe.</p></div>
           <button id="conference-scan" class="primary-button" type="button">Actualiser la veille</button>
         </div>
-        <div class="prospect-toolbar">
+        <div id="conference-filters" class="prospect-toolbar">
           <label>Rechercher <input id="conference-search" type="search" placeholder="Ex. fintech, Laravel, Douala"></label>
           <label>Type <select id="conference-kind"><option value="">Tous les types</option><option value="speaker">Speaker / CFP</option><option value="pitch">Pitch startup</option></select></label>
           <label>État <select id="conference-filter"><option value="current">Échéances à venir et à vérifier</option><option value="saved">À préparer</option><option value="submitted">Candidatures envoyées</option><option value="all">Tous les appels</option></select></label>
+          <label>Accès <select id="conference-access"><option value="">Toutes les zones</option><option value="cameroon">Au Cameroun</option><option value="remote">À distance ou hybride</option><option value="africa">En Afrique</option></select></label>
+          <label>Langue de présentation <select id="conference-language"><option value="">Toutes les langues</option><option value="fr">Français indiqué</option></select></label>
         </div>
         <details id="conference-add" class="prospect-draft">
           <summary>Ajouter un appel ou confirmer une date limite</summary>
@@ -69,13 +71,16 @@
             <label>Date limite officielle <input name="deadline" required type="date"></label>
             <label>Date de l’événement <input name="event_date" type="date"></label>
             <label>Lieu <input name="location" maxlength="150"></label>
+            <label>Zone <select name="region"><option value="">Déduire du lieu</option><option value="cameroon">Cameroun</option><option value="africa">Autre pays africain</option><option value="international">Hors Afrique</option></select></label>
+            <label>Format <select name="attendance"><option value="">Non précisé</option><option value="onsite">Présentiel</option><option value="remote">À distance</option><option value="hybrid">Hybride</option></select></label>
+            <label>Langues de présentation <input name="languages" maxlength="80" placeholder="Codes, ex. fr,en"></label>
             <button class="secondary-button" type="submit">Enregistrer l’appel</button>
             <button id="conference-cancel" class="text-button" type="button">Annuler</button>
           </form>
         </details>
         <p id="conference-status" class="subhead" role="status"></p>
         <div id="conference-list" class="prospect-list"></div>
-        <p class="subhead">Catalogue communautaire <a href="https://github.com/tech-conferences/conference-data" target="_blank" rel="noopener noreferrer">Confs.tech</a>. Vérifie les dates sur le site de l’organisateur.</p>
+        <p class="subhead">Les fiches renvoient aux organisateurs et au catalogue communautaire <a href="https://github.com/tech-conferences/conference-data" target="_blank" rel="noopener noreferrer">Confs.tech</a>. Vérifie les modalités de présentation sur la page de l’appel.</p>
       </section>
 
       <section id="applications-view" class="view" aria-labelledby="applications-heading">

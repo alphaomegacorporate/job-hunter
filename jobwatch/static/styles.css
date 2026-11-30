@@ -1014,6 +1014,7 @@ button,a,select{
   gap: 4px;
 }
 #conference-form { align-items: end; }
+#conference-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
 .conference-field select {
   min-height: 44px;
   padding: 6px 10px;

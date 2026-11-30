@@ -21,7 +21,7 @@ from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlparse, urlsplit
 
 import config
-from . import application_store, backup
+from . import application_store, backup, source_history
 from .normalize import job_id
 from .profile import candidate_compatibility, candidate_score, classify_type, clean_imported_title, skill_hits
 from .linkedin import search_links
@@ -37,6 +37,7 @@ LEGACY = config.STATE_DIR / "opportunites_berlin.csv"
 RUN_LOCK = threading.Lock()
 RUN_STATE = {"running": False, "last_finished": "", "last_status": "Prêt", "last_output": ""}
 LOG = logging.getLogger("jobwatch.web")
+DEMO = os.getenv("JOBHUNTER_DEMO") == "1"
 
 
 def _main_location(row: dict[str, str]) -> tuple[str, str]:
@@ -299,18 +300,19 @@ class Handler(SimpleHTTPRequestHandler):
         elif parsed.path == "/api/status":
             from .source_catalog import active_boards, read_catalog
             active_ats = active_boards(dry_run=True)
-            self._json({**RUN_STATE, "sources": len(config.JOB_SITES), "rss": len(config.RSS_FEEDS), "apis": len(config.API_SOURCES),
+            self._json({**RUN_STATE, "demo": DEMO, "sources": len(config.JOB_SITES), "rss": len(config.RSS_FEEDS), "apis": len(config.API_SOURCES),
                         "ats": len(active_ats), "ats_catalog": len(read_catalog()),
                         "luxembourg_ats": sum(item.get("priority_zone") == "Luxembourg" for item in active_ats),
                         "ats_limit": config.ATS_SCAN_LIMIT, "html": len(config.HTML_TARGETS), "min_profile_match": config.MIN_PROFILE_MATCH})
         elif parsed.path == "/api/sources":
+            history = source_history.read()
             configured = {target["name"] for target in config.HTML_TARGETS}
             configured |= {api["name"] for api in config.API_SOURCES}
             configured |= {board["name"] for board in config.ATS_BOARDS}
             configured |= {"We Work Remotely", "Remotive", "Jobicy"}
             from .source_catalog import active_boards, read_catalog
             active_ats = active_boards(dry_run=True)
-            self._json({"sources": [{**item, "category": item.get("category", "Portail d'emploi"), "active": item["name"] in configured, "note": config.JOB_SOURCE_NOTES.get(item["name"], "Connecteur non activé : ajouter un flux, une API ou des sélecteurs vérifiés.")} for item in config.JOB_SITES], "rss": len(config.RSS_FEEDS), "apis": len(config.API_SOURCES), "ats": len(active_ats), "ats_catalog": len(read_catalog()), "luxembourg_ats": sum(item.get("priority_zone") == "Luxembourg" for item in active_ats), "html": len(config.HTML_TARGETS), "linkedin_guest": config.LINKEDIN_GUEST_ENABLED})
+            self._json({"sources": [{**item, "category": item.get("category", "Portail d'emploi"), "active": item["name"] in configured, "history": history.get(item["name"]), "note": config.JOB_SOURCE_NOTES.get(item["name"], "Connecteur non activé : ajouter un flux, une API ou des sélecteurs vérifiés.")} for item in config.JOB_SITES], "rss": len(config.RSS_FEEDS), "apis": len(config.API_SOURCES), "ats": len(active_ats), "ats_catalog": len(read_catalog()), "luxembourg_ats": sum(item.get("priority_zone") == "Luxembourg" for item in active_ats), "html": len(config.HTML_TARGETS), "linkedin_guest": config.LINKEDIN_GUEST_ENABLED})
         elif parsed.path == "/api/linkedin-searches":
             self._json({"searches": search_links(), "guest_enabled": config.LINKEDIN_GUEST_ENABLED})
         elif parsed.path.startswith("/packs/"):
@@ -355,6 +357,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403, "Origine invalide")
             return
         parsed = urlparse(self.path)
+        if DEMO and parsed.path in {"/api/run", "/api/prospects/scan"}:
+            self._json({"message": "Les collectes externes sont désactivées pendant la démonstration."}, 403)
+            return
         if parsed.path in {"/api/backup/export", "/api/backup/preview", "/api/backup/restore"}:
             try:
                 exporting = parsed.path.endswith("/export")
@@ -558,7 +563,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (par défaut, accès local uniquement)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    if DEMO:
+        parser.epilog = "Données fictives dans un dossier temporaire."
     args = parser.parse_args(argv)
+    if DEMO and args.host != "127.0.0.1":
+        parser.error("La démonstration écoute uniquement sur 127.0.0.1.")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     url = f"http://{args.host}:{server.server_port}"

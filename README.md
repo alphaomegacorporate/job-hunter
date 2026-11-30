@@ -30,6 +30,10 @@ Depuis **Candidatures**, ouvrez **Sauvegarde chiffrée** pour télécharger une 
 
 Modifiez l'échéance depuis **Préparer relance** et téléchargez le calendrier `.ics` des relances depuis **Candidatures**. Depuis **Rapports**, vous pouvez télécharger un diagnostic technique à joindre à un signalement. Pour un accès via un proxy, indiquez les noms d'hôtes de confiance dans `JOBHUNTER_ALLOWED_HOSTS`.
 
+La vue **Sources** affiche la dernière réponse et le dernier échec enregistrés pour chaque connecteur, avec la cause technique de l'échec. Ces informations restent disponibles après le redémarrage.
+
+Pour explorer le tableau de bord avec des offres fictives, lancez `python -m jobwatch.desktop --demo` depuis les sources ou passez `--demo` à l'exécutable installé. La démo s'ouvre sur un port libre, utilise un profil temporaire et désactive les collectes externes.
+
 ```bash
 source venv/bin/activate
 python job_hunter.py --dry-run

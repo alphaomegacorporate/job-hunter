@@ -78,9 +78,22 @@ def _save_cached_response(url: str, response: requests.Response) -> None:
         LOG.debug("HTTP cache write skipped: %s", type(exc).__name__)
 
 
-def _source_result(name: str, status: str, count: int = 0) -> None:
+def _source_result(name: str, status: str, count: int = 0, *, error: Exception | None = None) -> None:
     # Stable marker consumed by the dashboard; detail strings stay in the normal log.
-    LOG.info("SOURCE_RESULT|%s|%s|%d", name.replace("|", " "), status, count)
+    cause = getattr(error, "__cause__", None) or error
+    response = getattr(cause, "response", None)
+    if response is not None:
+        reason = f"HTTP {response.status_code}"
+    elif isinstance(cause, requests.Timeout):
+        reason = "Délai de réponse dépassé"
+    elif isinstance(cause, requests.ConnectionError):
+        reason = "Connexion impossible"
+    elif error:
+        reason = type(cause).__name__
+    else:
+        reason = "Source indisponible" if status == "ERROR" else None
+    LOG.info("SOURCE_RESULT|%s|%s|%d", name.replace("|", " "), status, count,
+             extra={"source_result": (name, status, count, reason)})
 
 
 def _compact_error(exc: Exception) -> str:
@@ -119,7 +132,7 @@ def request(url: str) -> requests.Response:
             last_error = exc
             if attempt + 1 < config.REQUEST_RETRIES:
                 time.sleep(min(2 ** attempt, 8) + random.uniform(0, config.REQUEST_JITTER_SECONDS))
-    raise RuntimeError(f"request failed after retries: {last_error}")
+    raise RuntimeError(f"request failed after retries: {last_error}") from last_error
 
 
 def _entry(title: str, link: str, summary: str = "", source: str = "", published: str = "", company: str = "") -> dict[str, str]:
@@ -142,7 +155,7 @@ def collect_rss(feeds: list[str] | None = None) -> list[dict[str, str]]:
             _source_result(_rss_name(url), "OK", len(found) - before)
         except Exception as exc:
             LOG.warning("RSS source failed (%s): %s", _rss_name(url), _compact_error(exc))
-            _source_result(_rss_name(url), "ERROR")
+            _source_result(_rss_name(url), "ERROR", error=exc)
         time.sleep(config.REQUEST_DELAY_SECONDS)
     return found
 
@@ -174,7 +187,7 @@ def collect_apis(sources: list[dict[str, str]] | None = None) -> list[dict[str, 
             _source_result(source["name"], "OK", len(found) - before)
         except Exception as exc:
             LOG.warning("API source failed (%s): %s", source.get("name", "API"), _compact_error(exc))
-            _source_result(source.get("name", "API"), "ERROR")
+            _source_result(source.get("name", "API"), "ERROR", error=exc)
     return found
 
 
@@ -322,7 +335,7 @@ def collect_ats(boards: list[dict[str, str]] | None = None, *, dry_run: bool = F
                     LOG.debug("ATS board failed (%s): %s", label, _compact_error(exc))
                 else:
                     LOG.warning("ATS board failed (%s): %s", label, _compact_error(exc))
-                    _source_result(label, "ERROR")
+                    _source_result(label, "ERROR", error=exc)
     if aggregate:
         success = len(selected_boards) - len(failures)
         LOG.info("Collecte ATS globale : %d/%d boards répondent, %d offres brutes, %d échecs%s",
@@ -345,7 +358,7 @@ def collect_html(targets: list[dict[str, Any]] | None = None) -> list[dict[str, 
                 found.extend(future.result())
             except Exception as exc:
                 LOG.warning("HTML source failed (%s): %s", target.get("name", "HTML"), _compact_error(exc))
-                _source_result(target.get("name", "HTML"), "ERROR")
+                _source_result(target.get("name", "HTML"), "ERROR", error=exc)
     return found
 
 

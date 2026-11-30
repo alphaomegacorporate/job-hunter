@@ -91,6 +91,7 @@ def check_dashboard(binary: Path, profile: Path, env: dict[str, str]) -> None:
             assert len(request("/styles.css")) > 200
             assert request("/api/status")["sources"] > 0
             assert "TELEGRAM_BOT_TOKEN=\n" in (profile / ".env").read_text(encoding="utf-8")
+            assert request("/api/applications")["applications"]["existing"]["notes"] == "Données de la version précédente"
             assert request("/api/prospects")["prospects"] == []
             alert = profile / "data/linkedin_alerts" / "demo.eml"
             alert.write_text(
@@ -118,6 +119,7 @@ def check_dashboard(binary: Path, profile: Path, env: dict[str, str]) -> None:
             assert request(pack["downloads"]["pitch_et_lettre.md"])
             assert next((profile / "packs").glob("*/pitch_et_lettre.md")).is_file()
             assert (profile / "applications.json").is_file()
+            assert request("/api/applications")["applications"]["existing"]["status"] == "Favori"
             if "Sauvegarde chiffrée".encode("utf-8") in request("/"):
                 archive = request("/api/backup/export", {"password": "Secret de test du paquet"})
                 assert archive.startswith(b"JobHunter Backup 1\n")
@@ -137,6 +139,10 @@ def main() -> None:
     with TemporaryDirectory(prefix="jobhunter-smoke-") as temp:
         work = Path(temp)
         profile = work / "Données de test"
+        profile.mkdir()
+        (profile / "applications.json").write_text(json.dumps({
+            "existing": {"status": "Favori", "title": "Candidature existante", "notes": "Données de la version précédente"},
+        }, ensure_ascii=False), encoding="utf-8")
         env = {**os.environ, "JOBHUNTER_HOME": str(profile), "JOBHUNTER_STATE_DIR": ".",
                "TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": "", "LINKEDIN_GUEST_ENABLED": "false",
                "MIN_PROFILE_MATCH": "70"}

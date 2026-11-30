@@ -95,14 +95,19 @@ function renderSources(){
 const list=$("#source-list");
 const results=new Map([...String(state.status.last_output||"").matchAll(/SOURCE_RESULT\|([^|]+)\|(OK|ERROR)\|(\d+)/g)].map(m=>[m[1],{ok:m[2]==="OK",count:Number(m[3])}]));
 list.innerHTML=state.sources.map(s=>{
-const result=results.get(s.name),note=String(s.note||"");
+const history=s.history;
+const result=history?{ok:history.status==="OK",count:history.count}:results.get(s.name),note=String(s.note||"");
 const closed=!s.active&&/officiellement fermé/i.test(note);
 const sourceLink=s.url?"<a class='source-link' href='"+escapeHtml(safeHref(s.url))+"' target='_blank' rel='noopener noreferrer'>"+escapeHtml(s.name)+"</a>":escapeHtml(s.name);
-const label=result?(result.ok?"Réponse · "+result.count+" annonces brutes":"Échec réseau"):(s.active?"Configuré · pas encore testé":closed?"Portail fermé":/EURES/.test(s.name)?"Alerte à créer sur le portail":/ADEM JobBoard/.test(s.name)?"Connexion candidat requise":"Accès restreint");
+const label=result?(result.ok?"Réponse · "+result.count+" annonces brutes":"Dernier essai en échec"):(s.active?"Configuré · pas encore testé":closed?"Portail fermé":/EURES/.test(s.name)?"Alerte à créer sur le portail":/ADEM JobBoard/.test(s.name)?"Connexion candidat requise":"Accès restreint");
 const stateClass="source-state "+(result&&result.ok?"active " :"")+(result&&!result.ok||closed?"error":"");
-return "<div class='source-row'><span class='source-name'>"+sourceLink+(note?"<small class='source-note-inline'>"+escapeHtml(note)+"</small>":"")+"</span><span class='source-zone'>"+escapeHtml(s.zone)+"</span><span class='"+stateClass+"'>"+escapeHtml(label)+"</span>"+(s.active?"<button class='source-scan' data-source='"+escapeHtml(s.name)+"' type='button'>Tester</button>":"")+"</div>";
+const formatAttempt = stamp => new Date(stamp).toLocaleString("fr-FR", {dateStyle:"short",timeStyle:"short"});
+const attempts = [history?.success_at && "Dernière réponse le "+formatAttempt(history.success_at),
+  history?.failure_at && "Dernier échec le "+formatAttempt(history.failure_at)+" · "+(history.failure_reason||"Source indisponible")].filter(Boolean);
+const detail = [note,...attempts].map(text=>"<small class='source-note-inline'>"+escapeHtml(text)+"</small>").join("");
+return "<div class='source-row'><span class='source-name'>"+sourceLink+detail+"</span><span class='source-zone'>"+escapeHtml(s.zone)+"</span><span class='"+stateClass+"'>"+escapeHtml(label)+"</span>"+(s.active&&!state.status.demo?"<button class='source-scan' data-source='"+escapeHtml(s.name)+"' type='button'>Tester</button>":"")+"</div>";
 }).join("");
-list.querySelectorAll(".source-scan").forEach(button=>button.addEventListener("click",async()=>{try{const response=await fetch("/api/run?source="+encodeURIComponent(button.dataset.source),{method:"POST",headers:{"Content-Type":"application/json"}});const result=await response.json();showNotice(result.message||"Scan lancé.",!response.ok)}catch{showNotice("Impossible de démarrer le scan.",true)}}));
+list.querySelectorAll(".source-scan").forEach(button=>button.addEventListener("click",()=>startRun(button.dataset.source)));
 const active=state.sources.filter(s=>s.active).length;
 $("#source-summary").innerHTML="<div><strong>"+state.sources.length+"</strong><span>portails référencés</span></div><div><strong>"+active+"</strong><span>connecteurs configurés</span></div><div><strong>"+(state.status.rss||0)+"</strong><span>flux RSS</span></div><div><strong>"+(state.status.apis||0)+"</strong><span>APIs agrégateurs</span></div><div><strong>"+(state.status.ats||0)+"</strong><span>boards ATS au prochain scan</span></div><div><strong>"+(state.status.luxembourg_ats||0)+"</strong><span>boards ATS priorisés Luxembourg</span></div><div><strong>"+(state.status.html||0)+"</strong><span>cibles HTML configurées</span></div>";
 fetch("/api/linkedin-searches").then(response=>response.json()).then(data=>{$("#linkedin-search-list").innerHTML=(data.searches||[]).slice(0,28).map(item=>`<a href="${escapeHtml(safeHref(item.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.term)} · ${escapeHtml(item.location)}</a>`).join("")}).catch(()=>{})}
@@ -167,13 +172,17 @@ banner.textContent=historyCount===state.jobs.length?historyCount+" offre(s) affi
 if(state.usingLegacy)$("#last-run").textContent="Ancien CSV · résultats historiques";
 updateRunState()}catch(error){showNotice("Impossible de charger les données locales. Vérifiez que le serveur Job Hunter tourne.",true)}}
 function updateRunState(){const running=Boolean(state.status.running);
+$("#demo-banner").hidden=!state.status.demo;
+$("#run-button").hidden=Boolean(state.status.demo);
+$("#prospect-scan-button").hidden=Boolean(state.status.demo);
 $("#run-button").disabled=running;
 $("#run-button").querySelector("span").textContent=running?"Collecte en cours…":"Lancer la veille";
 $("#sidebar-status").textContent=running?"Collecte en cours":"En veille";
 if(state.status.last_finished)$("#last-run").textContent=`Dernière collecte · ${new Date(state.status.last_finished).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})}`}
-async function startRun(){const button=$("#run-button");
+async function startRun(source=""){const button=$("#run-button");
 button.disabled=true;
-try{const response=await fetch("/api/run",{method:"POST"}),data=await response.json();
+const query=typeof source==="string"&&source?"?source="+encodeURIComponent(source):"";
+try{const response=await fetch("/api/run"+query,{method:"POST"}),data=await response.json();
 if(!response.ok)throw new Error(data.message||"La collecte n’a pas pu démarrer.");
 showNotice("La collecte a démarré. Les résultats s’actualiseront à la fin.");
 const poll=async()=>{const status=await fetch("/api/status").then(r=>r.json());

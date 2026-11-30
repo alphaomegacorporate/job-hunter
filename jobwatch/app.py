@@ -8,12 +8,14 @@ import json
 import logging
 import os
 import re
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import config
 from .collectors import collect_all, lookup_public_contact
-from . import application_store
+from .collectors import LOG as COLLECTOR_LOG
+from . import application_store, source_history
 from .application_pack import load_job, prepare_pack
 from .followups import due_followups, add_business_days
 from .normalize import job_id, normalize_job, sort_key
@@ -288,7 +290,20 @@ def run(args: argparse.Namespace) -> int:
     telegram_enabled = is_configured()
     if telegram_enabled and not args.dry_run and not retry_pending():
         LOG.warning("Une notification Telegram reste en attente; les collectes continuent.")
-    raw_jobs = collect_all(getattr(args, "source", None), allow_cache_write=not args.dry_run)
+    source = getattr(args, "source", None)
+    if args.dry_run:
+        raw_jobs = collect_all(source, allow_cache_write=False)
+    else:
+        source_results = source_history.SourceResults()
+        COLLECTOR_LOG.addHandler(source_results)
+        try:
+            raw_jobs = collect_all(source, allow_cache_write=True)
+        finally:
+            COLLECTOR_LOG.removeHandler(source_results)
+        try:
+            source_history.save(source_results.results)
+        except (OSError, sqlite3.Error) as exc:
+            LOG.warning("Historique des sources indisponible (%s).", type(exc).__name__)
     known = read_seen()
     new_jobs: list[dict] = []
     ids = set(known)

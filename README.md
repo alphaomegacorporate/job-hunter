@@ -73,6 +73,25 @@ Un scan interroge jusqu'à 1 000 boards (`ATS_SCAN_LIMIT=1000`), avec concurrenc
 
 Les boards ATS sont des pages carrière d'employeurs, pas 1 000 portails indépendants. Le scan maximal peut prendre plusieurs minutes selon le réseau, les limites de chaque fournisseur et la proportion de boards Lever (délai d'environ une requête/seconde sur leur domaine). Les 1 000 cibles sont sélectionnées en rotation, donc une exécution ne refait pas toujours le même sous-ensemble. Ajustez `ATS_SCAN_LIMIT` ou `ATS_WORKERS` dans `.env`; augmenter la concurrence ne contourne pas le délai appliqué par hôte. Les données de catalogue sont attribuées à Open ATS Feed (dépôt sous licence MIT; les enregistrements sont des identifiants de boards publics).
 
+
+## Conférences et appels à pitch
+
+L’onglet **Conférences** collecte les CFP de [Confs.tech](https://github.com/tech-conferences/conference-data), avec une veille ciblée sur 2027 par défaut jusqu’à cette année incluse. Il contient aussi deux points d’entrée officiels pour Nairobi 2027, l’[appel à speakers](https://www.africatechsummit.com/nairobi/call-for-speakers/) et l’[Investment Showcase](https://www.africatechsummit.com/investment-showcase/). Les échéances figurent sur les fiches quand une source les indique. Une annonce RSS reste à vérifier avant de la traiter comme un appel ouvert.
+
+1. Dans [Google Alertes](https://www.google.com/alerts), crée une alerte par thème et sélectionne **Flux RSS** comme mode de livraison si l’option est disponible. Pour les speakers, essaie `"call for speakers" 2027 (fintech OR Africa OR Laravel OR React)`. Pour les pitchs, essaie `"apply to pitch" 2027 (Africa OR fintech OR startup)` et `"appel à candidatures" 2027 (startup OR investissement)`.
+2. Place les URL RSS ou Atom dans le fichier `.env` de Job Hunter, dans `JOBHUNTER_SPEAKER_FEEDS` ou `JOBHUNTER_PITCH_FEEDS`. Plusieurs URL HTTPS se séparent par des virgules. Redémarre le tableau de bord après modification. Les liens Google Alertes restent dans ton fichier local.
+3. Actualise l’onglet et filtre par type ou mot-clé. Pour une annonce à vérifier, ouvre la page de l’organisateur, puis utilise **Modifier les informations** pour consigner la date officielle. Après avoir choisi **À préparer**, l’appel peut déclencher un rappel à l’approche de cette date. Utilise **Candidatures envoyées** pour retrouver les dossiers déjà déposés.
+
+```sh
+python job_hunter.py --conference-scan --dry-run
+python job_hunter.py --conference-scan
+python job_hunter.py --conference-scan --conference-notify
+```
+
+La première commande teste les sources sans écrire. La dernière utilise les réglages Telegram existants et notifie les appels marqués **À préparer** dont l’échéance tombe dans les 14 prochains jours, par lots de cinq. Une échéance déjà envoyée n’est renvoyée que si sa date change. Le bouton du tableau de bord collecte sans envoyer de message. Les formulaires de candidature restent sur les sites organisateurs.
+
+Pour une collecte quotidienne, programme la deuxième commande dans le planificateur du système (cron ou systemd sous Linux, launchd sous macOS, Planificateur de tâches sous Windows). Utilise la troisième si tu veux les rappels Telegram. Indique les chemins absolus du Python du projet et de `job_hunter.py`, ou utilise l’[exécutable installé](deploy/desktop/README.md#veille-conférences-planifiée). En Docker, depuis le projet, utilise `docker compose -f deploy/docker-compose.yml exec -T web python job_hunter.py --conference-scan`. Le suivi est stocké dans `data/conferences.sqlite3` dans le profil Job Hunter. Ce fichier se sauvegarde séparément de l’archive de candidatures.
+
 ## Prospection d'entreprises à potentiel web
 
 La vue **Prospects web** repère les établissements présents dans OpenStreetMap dont la fiche ne contient pas de site, puis estime leur adéquation commerciale à partir de la zone, du secteur et de signaux publics. « Aucun site référencé » signifie que le champ est vide dans la source; cela ne confirme pas que l'entreprise n'a pas de site. Chaque prospect inclut le lien source, une recherche web à vérifier, une offre de service suggérée et un brouillon d'approche. Les adresses e-mail et téléphones des fiches OSM ne sont pas importés.

@@ -4,11 +4,12 @@ from __future__ import annotations
 import argparse
 import base64
 import csv
-import json
 import io
+import json
 import logging
 import os
 import platform
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -182,15 +183,15 @@ def _start_collection(source: str | None = None) -> bool:
     return True
 
 
-def _start_prospect_scan(country_code: str) -> bool:
+def _start_dashboard_scan(label: str, *args: str) -> bool:
     if not RUN_LOCK.acquire(blocking=False): return False
-    RUN_STATE.update(running=True, last_status="Scan de prospects en cours", last_output="")
+    RUN_STATE.update(running=True, last_status=label, last_output="")
     def task() -> None:
         try:
-            proc = _run_cli("--prospect-scan", "--prospect-country", country_code, timeout=600)
+            proc = _run_cli(*args, timeout=600)
             RUN_STATE.update(last_status="Terminé" if proc.returncode == 0 else "Terminé avec une erreur", last_output=(proc.stdout + "\n" + proc.stderr)[-12000:])
         except Exception as exc:
-            RUN_STATE.update(last_status="Erreur de prospection", last_output=str(exc))
+            RUN_STATE.update(last_status="Erreur de collecte", last_output=str(exc))
         finally:
             RUN_STATE.update(running=False, last_finished=datetime.now().astimezone().isoformat(timespec="minutes"))
             RUN_LOCK.release()
@@ -266,6 +267,16 @@ class Handler(SimpleHTTPRequestHandler):
             country = params.get("country", [""])[0].upper()[:2]
             rows = read_prospects(PROSPECT_DB, country_code=country, limit=1000)
             self._json({"prospects": rows, "stats": prospect_stats(PROSPECT_DB), "attribution": "© OpenStreetMap contributors", "countries": COUNTRIES})
+        elif parsed.path == "/api/conferences":
+            from . import conferences
+
+            try:
+                year = conferences.target_year()
+                rows = conferences.list_calls(conferences.database(), year)
+            except (OSError, sqlite3.Error, ValueError):
+                self._json({"message": "La veille conférences est indisponible. Vérifie les réglages et le dossier de données."}, 503)
+                return
+            self._json({"conferences": rows, "year": year, "today": date.today().isoformat(), "demo": DEMO})
         elif parsed.path == "/applications.csv":
             records = read_applications()
             jobs = {job["id"]: job for job in read_jobs()}
@@ -357,8 +368,39 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403, "Origine invalide")
             return
         parsed = urlparse(self.path)
-        if DEMO and parsed.path in {"/api/run", "/api/prospects/scan"}:
+        if DEMO and parsed.path in {"/api/run", "/api/prospects/scan", "/api/conferences/scan"}:
             self._json({"message": "Les collectes externes sont désactivées pendant la démonstration."}, 403)
+            return
+        if parsed.path == "/api/conferences/scan":
+            if not _start_dashboard_scan("Veille conférences en cours", "--conference-scan"):
+                self._json({"message": "Une collecte est déjà en cours."}, 409)
+                return
+            self._json({"ok": True}, 202)
+            return
+        if parsed.path in {"/api/conferences/action", "/api/conferences/add"}:
+            from . import conferences
+
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 8192:
+                    raise ValueError("Requête vide ou trop volumineuse.")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("Requête de conférence invalide.")
+                path = conferences.database()
+                if parsed.path.endswith("/add"):
+                    conferences.add_manual(path, payload)
+                elif not conferences.set_status(path, str(payload.get("kind", "")), str(payload.get("url", "")),
+                                                str(payload.get("status", ""))):
+                    self._json({"message": "Appel introuvable."}, 404)
+                    return
+            except ValueError as exc:
+                self._json({"message": str(exc)}, 400)
+                return
+            except (OSError, sqlite3.Error):
+                self._json({"message": "Impossible d’enregistrer cet appel."}, 503)
+                return
+            self._json({"ok": True})
             return
         if parsed.path in {"/api/backup/export", "/api/backup/preview", "/api/backup/restore"}:
             try:
@@ -407,7 +449,7 @@ class Handler(SimpleHTTPRequestHandler):
                     from .prospecting import COUNTRIES
                     if country not in COUNTRIES:
                         self._json({"ok": False, "message": "Code pays non pris en charge."}, 400); return
-                    if not _start_prospect_scan(country):
+                    if not _start_dashboard_scan("Scan de prospects en cours", "--prospect-scan", "--prospect-country", country):
                         self._json({"ok": False, "message": "Une collecte est déjà en cours."}, 409); return
                     self._json({"ok": True, "message": f"Scan prospects démarré pour {country}."}, 202); return
                 from .prospecting import DB_PATH as PROSPECT_DB, update_prospect

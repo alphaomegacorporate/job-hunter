@@ -93,6 +93,17 @@ def check_dashboard(binary: Path, profile: Path, env: dict[str, str]) -> None:
             assert "TELEGRAM_BOT_TOKEN=\n" in (profile / ".env").read_text(encoding="utf-8")
             assert request("/api/applications")["applications"]["existing"]["notes"] == "Données de la version précédente"
             assert request("/api/prospects")["prospects"] == []
+            empty = request("/api/conferences")
+            assert empty["conferences"] == []
+            conference = {
+                "url": "https://example.org/pitch", "title": "Startup pitch test",
+                "kind": "pitch", "deadline": "2027-12-12",
+            }
+            assert request("/api/conferences/add", conference)["ok"]
+            assert request("/api/conferences/action", {
+                "kind": "pitch", "url": conference["url"], "status": "saved",
+            })["ok"]
+            assert request("/api/conferences")["conferences"][0]["status"] == "saved"
             alert = profile / "data/linkedin_alerts" / "demo.eml"
             alert.write_text(
                 "From: alerts@example.org\nSubject: Test\nContent-Type: text/html; charset=utf-8\n"

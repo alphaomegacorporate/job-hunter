@@ -19,6 +19,7 @@
         <button class="nav-link active" data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Vue d’ensemble</span></button>
         <button class="nav-link" data-view="opportunities"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><span>Opportunités</span></button>
         <button class="nav-link" data-view="prospects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-5 8 5v12"/><path d="M9 20v-6h6v6M3 9l9 5 9-5"/></svg><span>Prospects web</span><span id="prospect-nav-count" class="nav-count">0</span></button>
+        <button class="nav-link" data-view="conferences"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8"/></svg><span>Conférences</span></button>
         <button class="nav-link" data-view="applications"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 4V2m8 2V2M8 10h8m-8 4h5"/></svg><span>Candidatures</span><span id="application-nav-count" class="nav-count">0</span></button>
         <button class="nav-link" data-view="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v6h5M10 14h6M10 17h6"/></svg><span>Rapports</span></button>
         <button class="nav-link" data-view="sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg><span>Sources</span></button>
@@ -47,6 +48,34 @@
         </div>
         <div class="section-heading"><div><p class="eyebrow">SÉLECTION RÉCENTE</p><h2>Les offres à explorer</h2></div><button class="text-button" data-go="opportunities">Toutes les opportunités <span aria-hidden="true">→</span></button></div>
         <div id="overview-list" class="opportunity-list"></div>
+      </section>
+
+      <section id="conferences-view" class="view" aria-labelledby="conferences-heading">
+        <div class="section-heading">
+          <div><h2 id="conferences-heading">Appels à candidatures</h2><p class="subhead">Propose un talk, prépare un pitch ou retrouve une échéance.</p></div>
+          <button id="conference-scan" class="primary-button" type="button">Actualiser la veille</button>
+        </div>
+        <div class="prospect-toolbar">
+          <label>Rechercher <input id="conference-search" type="search" placeholder="Ex. fintech, Laravel, Douala"></label>
+          <label>Type <select id="conference-kind"><option value="">Tous les types</option><option value="speaker">Speaker / CFP</option><option value="pitch">Pitch startup</option></select></label>
+          <label>État <select id="conference-filter"><option value="current">Échéances à venir et à vérifier</option><option value="saved">À préparer</option><option value="submitted">Candidatures envoyées</option><option value="all">Tous les appels</option></select></label>
+        </div>
+        <details id="conference-add" class="prospect-draft">
+          <summary>Ajouter un appel ou confirmer une date limite</summary>
+          <form id="conference-form" class="prospect-toolbar">
+            <label>Titre <input name="title" required maxlength="250"></label>
+            <label>Type <select name="kind"><option value="speaker">Speaker / CFP</option><option value="pitch">Pitch startup</option></select></label>
+            <label>Lien public <input name="url" required type="url" maxlength="2000"></label>
+            <label>Date limite officielle <input name="deadline" required type="date"></label>
+            <label>Date de l’événement <input name="event_date" type="date"></label>
+            <label>Lieu <input name="location" maxlength="150"></label>
+            <button class="secondary-button" type="submit">Enregistrer l’appel</button>
+            <button id="conference-cancel" class="text-button" type="button">Annuler</button>
+          </form>
+        </details>
+        <p id="conference-status" class="subhead" role="status"></p>
+        <div id="conference-list" class="prospect-list"></div>
+        <p class="subhead">Catalogue communautaire <a href="https://github.com/tech-conferences/conference-data" target="_blank" rel="noopener noreferrer">Confs.tech</a>. Vérifie les dates sur le site de l’organisateur.</p>
       </section>
 
       <section id="applications-view" class="view" aria-labelledby="applications-heading">

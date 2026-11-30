@@ -1006,3 +1006,21 @@ button,a,select{
 .prospect-actions button{min-height:40px}
 .osm-attribution{margin:18px 0;color:var(--muted,#66736c);font-size:.75rem}
 @media(max-width:760px){.prospect-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.prospect-toolbar{grid-template-columns:1fr}.prospect-card-main{padding:15px}.prospect-card-title{gap:8px}.prospect-score{min-width:92px}.prospect-actions>*{flex:1}}
+
+#conferences-view .prospect-toolbar label,
+.conference-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#conference-form { align-items: end; }
+.conference-field select {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+#conference-status { white-space: pre-line; }

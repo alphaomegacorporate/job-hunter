@@ -196,6 +196,10 @@ def synthetic_jobs() -> list[dict]:
 
 
 def run(args: argparse.Namespace) -> int:
+    if getattr(args, "conference_scan", False):
+        from .conferences import run_scan
+
+        return run_scan(dry_run=args.dry_run, notify=args.conference_notify)
     if source := getattr(args, "import_applications", None):
         from .backup import merge, portable_records
 
@@ -382,7 +386,11 @@ def main(argv: list[str] | None = None) -> int:
     prospect_group.add_argument("--prospect-digest", action="store_true", help="envoie au maximum cinq prospects qualifiés dans un digest Telegram journalier")
     prospect_group.add_argument("--prospect-stats", action="store_true", help="affiche l’état et le quota de la prospection")
     parser.add_argument("--prospect-country", help="limite --prospect-scan à un code ISO configuré (ex. LU, BE, FR)")
+    parser.add_argument("--conference-scan", action="store_true", help="actualise la veille des conférences et appels à pitch")
+    parser.add_argument("--conference-notify", action="store_true", help="envoie les échéances des conférences à préparer sur Telegram")
     args = parser.parse_args(argv)
+    if args.conference_notify and not args.conference_scan:
+        parser.error("--conference-notify nécessite --conference-scan")
     if (args.apply or args.packs_from) and not args.import_applications:
         parser.error("--apply et --packs-from nécessitent --import-applications")
     if args.cleanup_days is not None and args.cleanup_days < 0:

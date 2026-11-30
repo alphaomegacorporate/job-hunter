@@ -20,11 +20,12 @@ showNotice.timer=window.setTimeout(()=>el.hidden=true,7000)}
 function setView(view){state.view=view;
 document.querySelectorAll(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
 document.querySelectorAll(".view").forEach(s=>s.classList.toggle("active-view",s.id===`${view}-view`));
-const config={overview:["TABLEAU DE BORD","Vos prochaines opportunités"],opportunities:["VOTRE SÉLECTION","Opportunités"],prospects:["DÉVELOPPEMENT COMMERCIAL","Prospects web"],applications:["VOTRE PARCOURS","Suivi des candidatures"],reports:["VOS EXPORTS","Rapports"],sources:["COUVERTURE","Sources de veille"]}[view];
+const config={overview:["TABLEAU DE BORD","Vos prochaines opportunités"],opportunities:["VOTRE SÉLECTION","Opportunités"],prospects:["DÉVELOPPEMENT COMMERCIAL","Prospects web"],conferences:["VEILLE ÉVÉNEMENTIELLE","Conférences"],applications:["VOTRE PARCOURS","Suivi des candidatures"],reports:["VOS EXPORTS","Rapports"],sources:["COUVERTURE","Sources de veille"]}[view];
 $("#page-eyebrow").textContent=config[0];
 $("#page-title").textContent=config[1];
 if(view==="opportunities")renderJobs();
 if(view==="prospects")renderProspects();
+if(view==="conferences")loadConferences().catch(error=>conferenceMessage(error.message));
 if(view==="applications")renderApplications();
 if(view==="reports")renderReports();
 if(view==="sources")renderSources();
@@ -313,3 +314,149 @@ $("#copy-draft").addEventListener("click",async()=>{await navigator.clipboard.wr
 showNotice("Brouillon copié dans le presse-papiers.")});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&$("#draft-dialog").open)$("#draft-dialog").close()});
 loadData();
+
+let conferenceData = {conferences: [], today: "", year: null, demo: false};
+const conferenceForm = $("#conference-form");
+const conferenceList = $("#conference-list");
+const conferenceScan = $("#conference-scan");
+const conferenceMessage = message => { $("#conference-status").textContent = message; };
+const conferenceLabels = {new: "À examiner", saved: "À préparer", submitted: "Envoyée", dismissed: "Écarté"};
+const conferenceDate = value => new Intl.DateTimeFormat("fr-FR", {dateStyle: "medium", timeZone: "UTC"}).format(new Date(value));
+const conferenceSearchText = value => value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+
+async function conferenceRequest(path = "", payload) {
+  const response = await fetch("/api/conferences" + path, payload === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "La veille conférences est indisponible.");
+  return data;
+}
+
+function renderConferences() {
+  const kind = $("#conference-kind").value;
+  const filter = $("#conference-filter").value;
+  const query = conferenceSearchText($("#conference-search").value.trim());
+  const rows = conferenceData.conferences.filter(row => {
+    if (kind && row.kind !== kind) return false;
+    if (filter === "current" && (!["new", "saved"].includes(row.status) ||
+        ((row.deadline || row.event_date) && (row.deadline || row.event_date) < conferenceData.today))) return false;
+    if (["saved", "submitted"].includes(filter) && row.status !== filter) return false;
+    return conferenceSearchText([row.title, row.location, row.topic].join(" ")).includes(query);
+  });
+
+  conferenceList.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = conferenceData.conferences.length
+      ? "Aucun appel ne correspond à ces filtres."
+      : "Aucun appel enregistré. Actualise la veille ou ajoute un lien d’organisateur.";
+    conferenceList.append(empty);
+    return;
+  }
+
+  rows.forEach(row => {
+    const card = document.createElement("article");
+    card.className = "prospect-card";
+    const deadline = row.deadline
+      ? (row.deadline < conferenceData.today ? "Échéance passée · " : "Date limite · ") + conferenceDate(row.deadline)
+      : "Date limite à vérifier";
+    const context = [row.location, row.event_date && conferenceDate(row.event_date), row.topic].filter(Boolean).join(" · ");
+    const kindLabel = row.kind === "pitch" ? "Pitch startup" : "Speaker / CFP";
+    card.innerHTML = `<div class="prospect-card-main">
+      <div class="prospect-card-title"><div><p class="eyebrow">${kindLabel} · ${escapeHtml(row.source)}</p>
+      <h3>${escapeHtml(row.title)}</h3>${context ? `<p class="prospect-location">${escapeHtml(context)}</p>` : ""}</div></div>
+      <p><strong>${escapeHtml(deadline)}</strong></p>
+      <div class="prospect-actions"><a class="secondary-button" target="_blank" rel="noopener noreferrer" href="${escapeHtml(safeHref(row.url))}">Ouvrir l’appel</a>
+      <button class="text-button" type="button">Modifier les informations</button>
+      <label class="conference-field">Suivi <select>${Object.entries(conferenceLabels).map(([key, label]) =>
+        `<option value="${key}">${label}</option>`).join("")}</select></label></div></div>`;
+    const status = card.querySelector("select");
+    status.value = row.status;
+    status.setAttribute("aria-label", "Suivi de " + row.title);
+    status.addEventListener("change", async () => {
+      status.disabled = true;
+      try {
+        await conferenceRequest("/action", {kind: row.kind, url: row.url, status: status.value});
+        await loadConferences("Suivi enregistré.");
+      } catch (error) {
+        status.value = row.status;
+        conferenceMessage(error.message);
+      } finally {
+        status.disabled = false;
+      }
+    });
+    card.querySelector("button").addEventListener("click", () => {
+      for (const key of ["title", "kind", "url", "deadline", "event_date", "location"]) {
+        conferenceForm.elements.namedItem(key).value = row[key] || "";
+      }
+      conferenceForm.elements.namedItem("kind").disabled = true;
+      conferenceForm.elements.namedItem("url").readOnly = true;
+      $("#conference-add").open = true;
+      conferenceForm.elements.namedItem("deadline").focus();
+    });
+    conferenceList.append(card);
+  });
+}
+
+async function loadConferences(message = "") {
+  conferenceData = await conferenceRequest();
+  conferenceScan.hidden = conferenceData.demo;
+  conferenceMessage(message || `Veille ${conferenceData.year} · ${conferenceData.conferences.length} appel(s) enregistré(s).`);
+  renderConferences();
+}
+
+async function scanConferences() {
+  conferenceScan.disabled = true;
+  conferenceMessage("Collecte des appels en cours…");
+  try {
+    await conferenceRequest("/scan", {});
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      const response = await fetch("/api/status");
+      if (!response.ok) throw new Error("Impossible de vérifier l’état de la collecte.");
+      const status = await response.json();
+      if (!status.running) {
+        await loadConferences(status.last_output.trim() || status.last_status);
+        return;
+      }
+    }
+  } catch (error) {
+    conferenceMessage(error.message);
+  } finally {
+    conferenceScan.disabled = false;
+  }
+}
+
+conferenceScan.addEventListener("click", scanConferences);
+$("#conference-search").addEventListener("input", renderConferences);
+$("#conference-kind").addEventListener("change", renderConferences);
+$("#conference-filter").addEventListener("change", renderConferences);
+function closeConferenceForm() {
+  conferenceForm.reset();
+  conferenceForm.elements.namedItem("kind").disabled = false;
+  conferenceForm.elements.namedItem("url").readOnly = false;
+  $("#conference-add").open = false;
+}
+$("#conference-cancel").addEventListener("click", () => {
+  closeConferenceForm();
+  $("#conference-add summary").focus();
+});
+conferenceForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = conferenceForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const fields = Object.fromEntries(new FormData(conferenceForm));
+    fields.kind = conferenceForm.elements.namedItem("kind").value;
+    await conferenceRequest("/add", fields);
+    closeConferenceForm();
+    $("#conference-add summary").focus();
+    await loadConferences("Appel enregistré.");
+  } catch (error) {
+    conferenceMessage(error.message);
+  } finally {
+    submit.disabled = false;
+  }
+});

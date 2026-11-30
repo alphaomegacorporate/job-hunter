@@ -40,3 +40,15 @@ python deploy/desktop/smoke.py CHEMIN_DE_L_INSTALLATEUR
 ```
 
 Le test initialise un profil temporaire, lance le tableau de bord, importe une alerte d'exemple, vérifie un rapport et télécharge un pack de candidature. Sous Windows, il exécute aussi la désinstallation. Il n'utilise pas vos données personnelles.
+
+## Veille conférences planifiée
+
+La commande de collecte est `<exécutable Job Hunter> --cli --conference-scan`. Pour y ajouter les rappels des échéances enregistrées, passe aussi `--conference-notify` et configure Telegram dans le `.env` du profil. Le premier lancement peut se faire depuis l’onglet **Conférences**. Les sources RSS optionnelles sont décrites dans le [guide de veille](../../README.md#conférences-et-appels-à-pitch).
+
+| Système | Tâche quotidienne |
+| --- | --- |
+| Windows | Dans le Planificateur de tâches, sélectionne l’exécutable `JobHunter.exe` installé comme programme et saisis `--cli --conference-scan` comme arguments. |
+| macOS | Dans l’agent utilisateur `launchd`, renseigne `ProgramArguments` avec le chemin absolu de `JobHunter.app/Contents/MacOS/JobHunter`, puis `--cli` et `--conference-scan` comme éléments distincts. Utilise `StartCalendarInterval` pour choisir l’heure. |
+| Linux | Dans `crontab -e`, ajoute par exemple `0 8 * * * /usr/bin/job-hunter --cli --conference-scan` si le paquet a installé le lanceur à cet emplacement. |
+
+Exécute la tâche avec le compte qui utilise Job Hunter pour retrouver le même profil. À chaque scan, consulte les erreurs de source dans la sortie de la tâche.

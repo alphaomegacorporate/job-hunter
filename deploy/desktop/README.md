@@ -15,6 +15,8 @@ Les versions de prévisualisation sont disponibles dans les artefacts des [compi
 
 Les compilations de prévisualisation utilisent macOS 15, Windows Server 2025 et Ubuntu 22.04. Le `.deb` requiert une distribution Debian ou Ubuntu compatible avec la version de glibc indiquée dans son champ `Depends`. Les images macOS sont signées ad hoc et attendent la notarisation Apple. L'installateur Windows attend la signature Authenticode. Pour les postes qui exigent une signature éditeur, l'installation depuis les sources reste disponible.
 
+Sous macOS Intel, la compilation utilise la série 48 de `cryptography`, la dernière à publier des binaires pour cette architecture. Le format des sauvegardes est commun aux versions de Job Hunter.
+
 ## Retrouver ses données
 
 | Système | Dossier utilisateur |

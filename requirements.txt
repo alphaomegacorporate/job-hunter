@@ -1,5 +1,7 @@
 requests>=2.31,<3
 feedparser>=6.0,<7
 beautifulsoup4>=4.12,<5
-cryptography>=44,<52
+# La série 48 est la dernière à proposer des roues pour macOS Intel.
+cryptography>=48.0.1,<49; sys_platform == "darwin" and platform_machine == "x86_64"
+cryptography>=49,<52; sys_platform != "darwin" or platform_machine != "x86_64"
 filelock>=3.16,<4
